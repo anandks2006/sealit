@@ -42,3 +42,11 @@ python manage.py test
 ## Stack
 
 Python 3.13 · Django 5.2 (modular monolith, server-rendered templates) · SQLite (PostgreSQL-ready ORM) · OpenCV · PaddleOCR/Tesseract adapters · ReportLab PDFs · cryptography (Fernet) · Gmail API (optional).
+
+## React app (`/app/`)
+
+A React + Vite SPA (no SSR) lives in `web/` and talks to the small JSON API in `api/`
+(session auth + CSRF, same origin). The build is committed to `static/app/`, so deploys need no Node.
+To change it: `cd web && npm install && npm run build` (or `npm run dev`, which proxies `/api`).
+Currently covers sign-in, Today, Products (list, search, quick add, detail) and Warranties;
+other screens remain in the classic server-rendered UI.
