@@ -75,9 +75,7 @@ def find_duplicate(owner, checksum=None, text_hash=None):
         if match:
             return match.evidence_item
     if text_hash:
-        for item in EvidenceItem.objects.filter(owner=owner, raw_text__isnull=False).exclude(raw_text=""):
-            if sha256_hex(item.raw_text.encode("utf-8")) == text_hash:
-                return item
+        return EvidenceItem.objects.filter(owner=owner, text_hash=text_hash).order_by("id").first()
     return None
 
 

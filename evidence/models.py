@@ -62,6 +62,8 @@ class EvidenceItem(models.Model):
     evidence_type = models.CharField(max_length=32, choices=EvidenceType.choices, default=EvidenceType.OTHER, db_index=True)
     title = models.CharField(max_length=255, blank=True)
     raw_text = models.TextField(blank=True)
+    # SHA-256 of raw_text (maintained in save()) so duplicate detection is an indexed lookup.
+    text_hash = models.CharField(max_length=64, blank=True, db_index=True, editable=False)
     processing_status = models.CharField(
         max_length=16, choices=ProcessingStatus.choices, default=ProcessingStatus.RECEIVED, db_index=True
     )
@@ -78,6 +80,17 @@ class EvidenceItem(models.Model):
 
     def __str__(self):
         return self.title or f"Evidence #{self.pk}"
+
+    def save(self, *args, **kwargs):
+        import hashlib
+
+        self.text_hash = (
+            hashlib.sha256(self.raw_text.encode("utf-8")).hexdigest() if (self.raw_text or "").strip() else ""
+        )
+        fields = kwargs.get("update_fields")
+        if fields is not None and "raw_text" in fields:
+            kwargs["update_fields"] = {*fields, "text_hash"}
+        super().save(*args, **kwargs)
 
     def can_transition_to(self, target):
         return target in ALLOWED_TRANSITIONS.get(self.processing_status, set())

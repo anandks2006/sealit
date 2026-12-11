@@ -36,6 +36,15 @@ class EvidenceServiceTests(TestCase):
         self.assertEqual(second.processing_status, "DUPLICATE")
         self.assertEqual(second.duplicate_of, first)
 
+    def test_duplicate_pasted_text_detected_via_indexed_hash(self):
+        first = create_evidence(self.user, title="a", raw_text=RECEIPT)
+        second = create_evidence(self.user, title="b", raw_text=RECEIPT)
+        other = create_evidence(self.other, title="c", raw_text=RECEIPT)
+        self.assertEqual(first.text_hash, second.text_hash)
+        self.assertEqual(second.processing_status, "DUPLICATE")
+        self.assertEqual(second.duplicate_of, first)
+        self.assertEqual(other.processing_status, "RECEIVED")
+
     def test_duplicate_is_per_user_not_global(self):
         upload = lambda: SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain")  # noqa: E731
         create_evidence(self.user, uploads=[upload()])

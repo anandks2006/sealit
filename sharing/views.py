@@ -2,10 +2,12 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from audit.services import log_action
@@ -137,6 +139,16 @@ def _denied(request):
     return render(request, "sharing/denied.html", status=404)
 
 
+PASSWORD_ATTEMPT_LIMIT = 5
+PASSWORD_ATTEMPT_WINDOW = 15 * 60
+
+
+def _attempt_key(request, link):
+    ip = request.META.get("REMOTE_ADDR", "")
+    return f"share-pw:{link.pk}:{ip}"
+
+
+@never_cache
 def public_link(request, token):
     link = resolve_link(token)
     if link is None or not link.is_accessible:
@@ -144,18 +156,26 @@ def public_link(request, token):
     session_key = f"share_verified_{link.pk}"
     if link.password_hash and not request.session.get(session_key):
         if request.method == "POST":
+            key = _attempt_key(request, link)
+            if cache.get(key, 0) >= PASSWORD_ATTEMPT_LIMIT:
+                return render(request, "sharing/password.html",
+                              {"token": token, "error": "Too many attempts. Try again in 15 minutes."}, status=429)
             if link.check_password(request.POST.get("password", "")):
                 request.session[session_key] = True
+                cache.delete(key)
             else:
+                cache.add(key, 0, PASSWORD_ATTEMPT_WINDOW)
+                cache.incr(key)
                 return render(request, "sharing/password.html", {"token": token, "error": "Incorrect password."})
         else:
             return render(request, "sharing/password.html", {"token": token})
-    link.view_count += 1
-    link.save(update_fields=["view_count"])
+    if not link.register_view():
+        return _denied(request)
     log_action(link.owner, "sharing.link_view", link)
     return render(request, "sharing/public_passport.html", _shared_context(link, link_token=token))
 
 
+@never_cache
 def public_link_file(request, token, attachment_pk):
     link = resolve_link(token)
     if link is None or not link.is_accessible:

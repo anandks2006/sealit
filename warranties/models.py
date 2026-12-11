@@ -28,8 +28,9 @@ EXPIRING_SOON_DAYS = 30
 
 
 class Warranty(models.Model):
-    """One coverage agreement. Status is CALCULATED (WAR-06/07/09), not
-    freely editable, so it cannot contradict the dates/claims."""
+    """One coverage agreement. Status is never stored: it is derived from the
+    dates and claims on every read (WAR-06/07/09), so it can never go stale.
+    The only user-set state is ``cancelled``."""
 
     product = models.ForeignKey("products.Product", on_delete=models.CASCADE, related_name="warranties")
     provider = models.CharField(max_length=200, blank=True)
@@ -40,7 +41,7 @@ class Warranty(models.Model):
     terms = models.TextField(blank=True)
     exclusions = models.TextField(blank=True)
     claim_contact = models.CharField(max_length=255, blank=True)
-    status = models.CharField(max_length=32, choices=WarrantyStatus.choices, default=WarrantyStatus.UNKNOWN, db_index=True)
+    cancelled = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -57,7 +58,7 @@ class Warranty(models.Model):
             raise ValidationError({"end_date": "End date must not be before the start date."})
 
     def computed_status(self, today=None):
-        if self.status == WarrantyStatus.CANCELLED:
+        if self.cancelled:
             return WarrantyStatus.CANCELLED
         today = today or timezone.localdate()
         if self.end_date is None:
@@ -65,13 +66,15 @@ class Warranty(models.Model):
         if self.end_date < today:
             return WarrantyStatus.EXPIRED
         # Open claim states outrank the plain ACTIVE label while coverage lives.
-        latest_claim = self.claims.order_by("-submitted_at", "-id").first() if self.pk else None
-        if latest_claim is not None:
-            if latest_claim.status == WarrantyClaim.Status.IN_PROGRESS:
+        # Uses .all() so a prefetch_related("claims") avoids one query per row.
+        claims = sorted(self.claims.all(), key=lambda c: (c.submitted_at, c.pk), reverse=True) if self.pk else []
+        if claims:
+            latest = claims[0]
+            if latest.status == WarrantyClaim.Status.IN_PROGRESS:
                 return WarrantyStatus.CLAIM_IN_PROGRESS
-            if latest_claim.status == WarrantyClaim.Status.SUBMITTED:
+            if latest.status == WarrantyClaim.Status.SUBMITTED:
                 return WarrantyStatus.CLAIM_SUBMITTED
-            if latest_claim.status == WarrantyClaim.Status.RESOLVED:
+            if latest.status == WarrantyClaim.Status.RESOLVED:
                 return WarrantyStatus.CLAIM_RESOLVED
         if self.start_date and self.start_date > today:
             return WarrantyStatus.NOT_STARTED
@@ -89,16 +92,6 @@ class Warranty(models.Model):
         if self.end_date is None:
             return None
         return (self.end_date - today).days
-
-    def save(self, *args, **kwargs):
-        # Keep the stored status consistent with dates + claims (WAR rules).
-        if self.status != WarrantyStatus.CANCELLED:
-            self.status = self.computed_status()
-        super().save(*args, **kwargs)
-        if self.status != WarrantyStatus.CANCELLED:
-            # computed_status may depend on claims saved after this row; the
-            # stored value above is already the date-derived value.
-            pass
 
 
 class WarrantyClaim(models.Model):
@@ -133,8 +126,3 @@ class WarrantyClaim(models.Model):
         if self.warranty_id and not self.product_id:
             self.product_id = self.warranty.product_id
         super().save(*args, **kwargs)
-        # Refresh the parent warranty's stored status after a claim change.
-        warranty = self.warranty
-        if warranty.status != WarrantyStatus.CANCELLED:
-            warranty.status = warranty.computed_status()
-            Warranty.objects.filter(pk=warranty.pk).update(status=warranty.status)

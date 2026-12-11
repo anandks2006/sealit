@@ -25,7 +25,7 @@ def home(request):
     )
     by_category = [(row["category__name"] or "Uncategorised", row["count"]) for row in by_category]
 
-    warranties = list(Warranty.objects.filter(product__owner=user).select_related("product"))
+    warranties = list(Warranty.objects.filter(product__owner=user).select_related("product").prefetch_related("claims"))
     status_counts = Counter()
     expiring = []
     expired_count = 0

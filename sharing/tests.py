@@ -56,6 +56,27 @@ class ShareLinkTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 200)
         self.assertEqual(self.client.get(url).status_code, 404)
 
+    def test_register_view_never_exceeds_max_views(self):
+        """Regression: view_count used to be read-modify-write, so racing requests overshot max_views."""
+        link, _raw = self.make_link(max_views=2)
+        stale_copies = [ShareLink.objects.get(pk=link.pk) for _ in range(5)]  # all see view_count == 0
+        results = [c.register_view() for c in stale_copies]
+        self.assertEqual(results, [True, True, False, False, False])
+        link.refresh_from_db()
+        self.assertEqual(link.view_count, 2)
+
+    def test_password_guessing_is_rate_limited(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        _link, raw = self.make_link(password="hunter2!")
+        url = reverse("sharing:public_link", args=[raw])
+        for _ in range(5):
+            self.assertContains(self.client.post(url, {"password": "nope"}), "Incorrect password")
+        locked = self.client.post(url, {"password": "hunter2!"})  # even the right one is refused while locked
+        self.assertEqual(locked.status_code, 429)
+        cache.clear()
+
     def test_password_link_flow(self):
         _link, raw = self.make_link(password="hunter2!")
         url = reverse("sharing:public_link", args=[raw])

@@ -58,7 +58,7 @@ def generate_reminders(user=None):
     users_qs = [user] if user is not None else list(__import__("django.contrib.auth", fromlist=["get_user_model"]).get_user_model().objects.filter(is_active=True))
     created = 0
     for current_user in users_qs:
-        warranties = Warranty.objects.filter(product__owner=current_user).select_related("product")
+        warranties = Warranty.objects.filter(product__owner=current_user).select_related("product").prefetch_related("claims")
         for warranty in warranties:
             status = warranty.computed_status(today)
             if status == WarrantyStatus.EXPIRING_SOON:

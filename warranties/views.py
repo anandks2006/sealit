@@ -15,8 +15,9 @@ def owned_warranty(request, pk):
 
 @login_required
 def warranty_list(request):
-    warranties = Warranty.objects.filter(product__owner=request.user).select_related("product")
-    # Refresh calculated statuses for display without trusting the stored copy.
+    warranties = list(
+        Warranty.objects.filter(product__owner=request.user).select_related("product").prefetch_related("claims")
+    )
     for w in warranties:
         w.effective_status = w.computed_status()
     status_filter = request.GET.get("status", "")
@@ -24,7 +25,6 @@ def warranty_list(request):
         warranties = [w for w in warranties if w.effective_status == status_filter]
     coverage_type = request.GET.get("type", "")
     if coverage_type:
-        warranties = list(warranties)
         warranties = [w for w in warranties if w.coverage_type == coverage_type]
     q = request.GET.get("q", "").strip()
     if q:
