@@ -58,6 +58,7 @@ class TemplateStructureTests(TestCase):
             if path.name == "base.html":  # branches on auth state; balanced per branch, not in total
                 continue
             text = re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S)
-            self.assertEqual(
-                len(re.findall(r"<div\b", text)), len(re.findall(r"</div>", text)), f"unbalanced <div> in {path.name}"
-            )
+            for tag in ("div", "details"):
+                self.assertEqual(
+                    len(re.findall(rf"<{tag}\b", text)), len(re.findall(rf"</{tag}>", text)), f"unbalanced <{tag}> in {path.name}"
+                )

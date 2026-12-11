@@ -159,6 +159,10 @@
   d.querySelectorAll('.item-list > .item').forEach(function (el, i) { if (!el.style.getPropertyValue('--i')) el.style.setProperty('--i', i); });
 
   if (/Mac|iPhone|iPad/.test(navigator.platform)) d.querySelectorAll('.nav-search .kbd').forEach(function (k) { k.textContent = '\u2318K'; });
+  if (matchMedia('(max-width: 860px)').matches) d.querySelectorAll('details[data-collapse-mobile]').forEach(function (x) { x.open = false; });
+  /* dropdown menus close on outside click / Escape */
+  d.addEventListener('click', function (e) { d.querySelectorAll('details.menu[open]').forEach(function (m) { if (!m.contains(e.target)) m.open = false; }); });
+  d.addEventListener('keydown', function (e) { if (e.key === 'Escape') d.querySelectorAll('details.menu[open]').forEach(function (m) { m.open = false; }); });
   /* command palette */
   var dlg = d.getElementById('cmdk'); if (!dlg || !dlg.showModal) return;
   var q = d.getElementById('cmdk-q'), list = d.getElementById('cmdk-list'), empty = d.getElementById('cmdk-empty');

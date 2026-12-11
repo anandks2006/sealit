@@ -13,26 +13,29 @@
     </div>
     <div class="form-row">
       <div><label for="id_invoice_number">Invoice number</label>{{ form.invoice_number }}</div>
-      <div><label for="id_order_number">Order number</label>{{ form.order_number }}</div>
-    </div>
-    <div class="form-row">
-      <div><label for="id_currency">Currency (3-letter)</label>{{ form.currency }}</div>
-      <div><label for="id_source_type">Bought from</label>{{ form.source_type }}</div>
-    </div>
-    <div class="form-row">
-      <div><label for="id_subtotal">Subtotal</label>{{ form.subtotal }}</div>
-      <div><label for="id_tax">Tax</label>{{ form.tax }}</div>
-    </div>
-    <div class="form-row">
-      <div><label for="id_discount">Discount</label>{{ form.discount }}</div>
-      <div><label for="id_delivery_charge">Delivery charge</label>{{ form.delivery_charge }}</div>
-    </div>
-    <div class="form-row">
       <div><label for="id_total">Total paid</label>{{ form.total }}</div>
-      <div><label for="id_payment_method">Payment method</label>{{ form.payment_method }}</div>
     </div>
-    <label for="id_retailer_address">Retailer address (optional)</label>{{ form.retailer_address }}
-    <label for="id_notes">Notes</label>{{ form.notes }}
+    <details class="add" {% if form.errors %}open{% endif %}>
+      <summary>More amounts &amp; details (optional)</summary>
+      <div class="form-row">
+        <div><label for="id_order_number">Order number</label>{{ form.order_number }}</div>
+        <div><label for="id_currency">Currency (3-letter)</label>{{ form.currency }}</div>
+      </div>
+      <div class="form-row">
+        <div><label for="id_source_type">Bought from</label>{{ form.source_type }}</div>
+        <div><label for="id_payment_method">Payment method</label>{{ form.payment_method }}</div>
+      </div>
+      <div class="form-row">
+        <div><label for="id_subtotal">Subtotal</label>{{ form.subtotal }}</div>
+        <div><label for="id_tax">Tax</label>{{ form.tax }}</div>
+      </div>
+      <div class="form-row">
+        <div><label for="id_discount">Discount</label>{{ form.discount }}</div>
+        <div><label for="id_delivery_charge">Delivery charge</label>{{ form.delivery_charge }}</div>
+      </div>
+      <label for="id_retailer_address">Retailer address</label>{{ form.retailer_address }}
+      <label for="id_notes">Notes</label>{{ form.notes }}
+    </details>
 
     <h2>Items</h2>
     <p class="small muted">Link each item to the product it became, if you’ve already registered it. You can also register products first, then come back.</p>
@@ -53,7 +56,7 @@
         {% if item_form.instance.pk %}<div class="checkbox-line">{{ item_form.DELETE }}<label for="{{ item_form.DELETE.id_for_label }}" style="margin:0">Remove this item</label></div>{% endif %}
       </fieldset>
     {% endfor %}
-    <div class="actions">
+    <div class="actions sticky-actions">
       <button class="btn" type="submit">Save purchase</button>
       <a class="btn btn-ghost" href="{% url 'purchases:list' %}">Cancel</a>
     </div>

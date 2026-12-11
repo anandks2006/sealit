@@ -65,21 +65,27 @@
 </div>
 
 <div class="grid-2">
-  <div class="card">
-    <div class="card-head"><h2>Recently added</h2><a class="small" href="{% url 'products:list' %}">All products</a></div>
-    {% for p in recent_products %}
+  <details class="fold" data-collapse-mobile open>
+    <summary>Recently added<span class="count">{{ recent_products|length }}</span></summary>
+    <div class="fold-body">
+    <p class="small" style="margin-top:0"><a href="{% url 'products:list' %}">All products →</a></p>
+    {% for p in recent_products|slice:":3" %}
       <p style="margin-bottom:var(--s2)"><a class="item-title" href="{% url 'products:detail' p.pk %}">{{ p.name }}</a><span class="item-sub">{{ p.brand }} · added {{ p.created_at|date:"j M Y" }}</span></p>
     {% empty %}<p class="muted">Nothing yet.</p>{% endfor %}
     {% if by_category %}<p class="small muted" style="margin-top:var(--s3)">{% for name, count in by_category %}{{ name }} {{ count }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>Latest documents</h2><a class="small" href="{% url 'evidence:list' %}">Evidence inbox</a></div>
-    {% for e in recent_evidence %}
+    </div>
+  </details>
+  <details class="fold" data-collapse-mobile open>
+    <summary>Latest documents<span class="count">{{ recent_evidence|length }}</span></summary>
+    <div class="fold-body">
+    <p class="small" style="margin-top:0"><a href="{% url 'evidence:list' %}">Evidence inbox →</a></p>
+    {% for e in recent_evidence|slice:":3" %}
       <p style="margin-bottom:var(--s2)"><a class="item-title" href="{% url 'evidence:detail' e.pk %}">{{ e.title|default:"Evidence" }}</a>
         <span class="item-sub">{{ e.get_evidence_type_display }} · {{ e.created_at|date:"j M Y" }}</span></p>
     {% empty %}<p class="muted">No documents yet.</p>{% endfor %}
     {% if recent_services %}<h3>Recent service</h3>{% for s in recent_services|slice:":3" %}<p class="small" style="margin-bottom:var(--s1)">{{ s.service_date|date:"j M Y" }} · <a href="{% url 'products:detail' s.product_id %}">{{ s.product.name }}</a></p>{% endfor %}{% endif %}
-  </div>
+    </div>
+  </details>
 </div>
 {% endif %}
 {% endblock %}

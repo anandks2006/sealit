@@ -14,22 +14,35 @@
 <div class="actions">
   <a class="btn" href="{% url 'products:claim_kit' product.pk %}"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Claim kit</a>
   <a class="btn btn-ghost" href="{% url 'passports:page' product.pk %}"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Passport</a>
-  <a class="btn btn-ghost" href="{% url 'passports:pdf' product.pk %}">Export PDF…</a>
-  <a class="btn btn-ghost" href="{% url 'sharing:manage' %}?product={{ product.pk }}"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share…</a>
-  <a class="btn btn-ghost" href="{% url 'products:edit' product.pk %}">Edit</a>
-  {% if product.is_archived %}
-  <form class="inline-form" method="post" action="{% url 'products:restore' product.pk %}">{% csrf_token %}<button class="btn btn-ghost" type="submit">Restore</button></form>
-  {% else %}
-  <form class="inline-form" method="post" action="{% url 'products:archive' product.pk %}" onsubmit="return confirm('Archive this product? Its full history is preserved.');">{% csrf_token %}<button class="btn btn-ghost" type="submit">Archive</button></form>
-  {% endif %}
+  <details class="menu">
+    <summary class="btn btn-ghost" aria-label="More actions"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>More</summary>
+    <div class="menu-list">
+      <a href="{% url 'passports:pdf' product.pk %}">Export PDF…</a>
+      <a href="{% url 'sharing:manage' %}?product={{ product.pk }}">Share…</a>
+      <a href="{% url 'products:edit' product.pk %}">Edit details</a>
+      {% if product.is_archived %}
+      <form method="post" action="{% url 'products:restore' product.pk %}">{% csrf_token %}<button type="submit">Restore</button></form>
+      {% else %}
+      <form method="post" action="{% url 'products:archive' product.pk %}" onsubmit="return confirm('Archive this product? Its full history is preserved.');">{% csrf_token %}<button type="submit">Archive</button></form>
+      {% endif %}
+    </div>
+  </details>
 </div>
 
-{% if missing %}
-<div class="msg msg-warning"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>Still missing: {{ missing|join:", " }}. That’s fine — add what you know, when you know it.</span></div>
-{% endif %}
+<div class="facts">
+  <div class="fact fact-wide">
+    <span class="fact-label">Coverage</span>
+    {% if warranties %}{% include "partials/coverage.html" with w=warranties.0 %}{% else %}<span class="not-recorded">No warranty recorded</span>{% endif %}
+  </div>
+  <div class="fact"><span class="fact-label">Serial</span>{% for ident in identifiers|slice:":1" %}<strong>{{ ident.identifier_value }}</strong>{% empty %}<span class="not-recorded">Not recorded</span>{% endfor %}</div>
+  <div class="fact"><span class="fact-label">Purchase</span>{% for item in purchase_items|slice:":1" %}<a href="{% url 'purchases:detail' item.purchase.pk %}">{{ item.purchase.retailer_name|default:"Linked" }}</a>{% empty %}<span class="not-recorded">Not linked</span>{% endfor %}</div>
+  <div class="fact"><span class="fact-label">Service</span>{% if services %}<strong>{{ services|length }}</strong> record{{ services|length|pluralize }}{% else %}<span class="not-recorded">None</span>{% endif %}</div>
+</div>
+{% if missing %}<p class="small muted"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg> Still missing: {{ missing|join:", " }}. Add it whenever you know it.</p>{% endif %}
 
-<div class="card">
-  <div class="card-head"><h2>Coverage</h2><a class="btn btn-ghost btn-sm" href="{% url 'warranties:create' %}?product={{ product.pk }}">Add warranty</a></div>
+<details class="fold" {% if warranties|length > 1 %}open{% endif %}>
+  <summary>Coverage<span class="count">{{ warranties|length }}</span></summary>
+  <div class="fold-body">
   {% if warranties %}
     {% for w in warranties %}
     <div class="cov-line" {% if not forloop.first %}data-sep{% endif %}>
@@ -38,12 +51,14 @@
       <div class="cov-row">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}{% include "partials/coverage.html" with w=w %}</div>
     </div>
     {% endfor %}
-  {% else %}<p class="muted" style="margin:0">No coverage recorded yet.</p>{% endif %}
-</div>
+  {% else %}<p class="muted">No coverage recorded yet.</p>{% endif %}
+  <a class="btn btn-ghost btn-sm" href="{% url 'warranties:create' %}?product={{ product.pk }}">Add warranty</a>
+  </div>
+</details>
 
-<div class="grid-2">
-  <div class="card">
-    <h2>Overview</h2>
+<details class="fold">
+  <summary>Details &amp; identifiers<span class="count">{{ identifiers|length }}</span></summary>
+  <div class="fold-body">
     {% if product.image %}<p><img src="{% url 'products:photo' product.pk %}" alt="Photograph of {{ product.name }}" style="max-width:100%;border-radius:8px"></p>{% endif %}
     <dl class="kv">
       <dt>Brand</dt><dd>{{ product.brand|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
@@ -54,12 +69,9 @@
       <dt>Acquired</dt><dd>{{ product.get_acquisition_type_display }}{% if product.acquisition_date %} on {{ product.acquisition_date }}{% endif %}</dd>
     </dl>
     {% if product.description %}<p>{{ product.description }}</p>{% endif %}
-  </div>
-
-  <div class="card">
-    <h2>Identifiers</h2>
+    <h3>Identifiers</h3>
     {% if identifiers %}
-    <ul>
+    <ul class="plain">
       {% for ident in identifiers %}
       <li>{{ ident.get_identifier_type_display }}: <strong>{{ ident.identifier_value }}</strong>
         <form class="inline-form" method="post" action="{% url 'products:identifier_delete' product.pk ident.pk %}">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Remove</button></form>
@@ -67,19 +79,25 @@
       {% endfor %}
     </ul>
     {% else %}<p class="muted">No serial number, IMEI or barcode recorded. Products can exist without one.</p>{% endif %}
-    <form method="post" action="{% url 'products:identifier_add' product.pk %}">
-      {% csrf_token %}
-      <label for="id_identifier_type">Type</label>{{ identifier_form.identifier_type }}
-      <label for="id_identifier_value">Value</label>{{ identifier_form.identifier_value }}
-      <div class="actions"><button class="btn" type="submit">Add identifier</button></div>
-    </form>
+    <details class="add">
+      <summary>Add an identifier</summary>
+      <form method="post" action="{% url 'products:identifier_add' product.pk %}">
+        {% csrf_token %}
+        <div class="form-row">
+          <div><label for="id_identifier_type">Type</label>{{ identifier_form.identifier_type }}</div>
+          <div><label for="id_identifier_value">Value</label>{{ identifier_form.identifier_value }}</div>
+        </div>
+        <div class="actions"><button class="btn" type="submit">Add identifier</button></div>
+      </form>
+    </details>
   </div>
-</div>
+</details>
 
-<div class="card">
-  <h2>Purchase</h2>
+<details class="fold">
+  <summary>Purchase<span class="count">{{ purchase_items|length }}</span></summary>
+  <div class="fold-body">
   {% if purchase_items %}
-  <ul>
+  <ul class="plain">
     {% for item in purchase_items %}
     <li><a href="{% url 'purchases:detail' item.purchase.pk %}">{{ item.purchase.retailer_name|default:"Purchase" }}</a>
       {% if item.purchase.invoice_number %}· invoice {{ item.purchase.invoice_number }}{% endif %}
@@ -91,61 +109,72 @@
   {% else %}
   <p class="muted">No purchase linked. <a href="{% url 'purchases:create' %}">Add a purchase</a> or leave this as a gift / second-hand acquisition.</p>
   {% endif %}
-</div>
+  </div>
+</details>
 
-<div class="grid-2">
-  <div class="card">
-    <h2>Service history</h2>
-    {% if services %}
-    <ul>
-      {% for s in services %}<li>{{ s.service_date }} · {{ s.get_service_type_display }} — {{ s.provider|default:"" }} {{ s.work_performed|truncatechars:60 }}</li>{% endfor %}
-    </ul>
-    {% else %}<p class="muted">No repairs or maintenance recorded.</p>{% endif %}
-    <p><a class="btn btn-ghost btn-sm" href="{% url 'servicing:create' %}?product={{ product.pk }}">Add service record</a></p>
+<details class="fold">
+  <summary>Service history<span class="count">{{ services|length }}</span></summary>
+  <div class="fold-body">
+  {% if services %}
+  <ul class="plain">
+    {% for s in services %}<li>{{ s.service_date }} · {{ s.get_service_type_display }} — {{ s.provider|default:"" }} {{ s.work_performed|truncatechars:60 }}</li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">No repairs or maintenance recorded.</p>{% endif %}
+  <a class="btn btn-ghost btn-sm" href="{% url 'servicing:create' %}?product={{ product.pk }}">Add service record</a>
   </div>
-  <div class="card">
-    <h2>Ownership history</h2>
-    {% if ownership_events %}
-    <ul class="timeline">
-      {% for e in ownership_events %}
-      <li><strong>{{ e.event_date }}</strong> · {{ e.get_event_type_display }}
-        {% if e.previous_owner_description %}from {{ e.previous_owner_description }}{% endif %}
-        {% if e.new_owner_description %}→ {{ e.new_owner_description }}{% endif %}
-        <br><span class="small muted">{{ e.confirmation_status }} · {{ e.description }}</span></li>
-      {% endfor %}
-    </ul>
-    {% else %}<p class="muted">No ownership events recorded yet. The current owner on record is you.</p>{% endif %}
-    <p><a class="btn btn-ghost btn-sm" href="{% url 'ownership:create' %}?product={{ product.pk }}">Record ownership event</a></p>
-  </div>
-  </div>
+</details>
 
-<div class="grid-2">
-  <div class="card">
-    <h2>Documents</h2>
-    {% if evidence_links %}
-    <ul>
-      {% for link in evidence_links %}
-      <li><a href="{% url 'evidence:detail' link.evidence_item.pk %}">{{ link.evidence_item.get_evidence_type_display }}</a> — {{ link.evidence_item.title|default:"Evidence" }} <span class="muted small">({{ link.get_association_type_display }})</span></li>
-      {% endfor %}
-    </ul>
-    {% else %}<p class="muted">No documents linked.</p>{% endif %}
-    <p><a class="btn btn-ghost btn-sm" href="{% url 'evidence:create' %}">Upload evidence</a></p>
+<details class="fold">
+  <summary>Ownership history<span class="count">{{ ownership_events|length }}</span></summary>
+  <div class="fold-body">
+  {% if ownership_events %}
+  <ul class="timeline">
+    {% for e in ownership_events %}
+    <li><strong>{{ e.event_date }}</strong> · {{ e.get_event_type_display }}
+      {% if e.previous_owner_description %}from {{ e.previous_owner_description }}{% endif %}
+      {% if e.new_owner_description %}→ {{ e.new_owner_description }}{% endif %}
+      <br><span class="small muted">{{ e.confirmation_status }} · {{ e.description }}</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No ownership events recorded yet. The current owner on record is you.</p>{% endif %}
+  <a class="btn btn-ghost btn-sm" href="{% url 'ownership:create' %}?product={{ product.pk }}">Record ownership event</a>
   </div>
+</details>
 
-  <div class="card">
-    <h2>Lifecycle events</h2>
-    {% if events %}
-    <ul>
-      {% for e in events %}<li>{{ e.event_date }} · {{ e.get_event_type_display }} — {{ e.description }}</li>{% endfor %}
-    </ul>
-    {% else %}<p class="muted">No lifecycle events.</p>{% endif %}
+<details class="fold">
+  <summary>Documents<span class="count">{{ evidence_links|length }}</span></summary>
+  <div class="fold-body">
+  {% if evidence_links %}
+  <ul class="plain">
+    {% for link in evidence_links %}
+    <li><a href="{% url 'evidence:detail' link.evidence_item.pk %}">{{ link.evidence_item.get_evidence_type_display }}</a> — {{ link.evidence_item.title|default:"Evidence" }} <span class="muted small">({{ link.get_association_type_display }})</span></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">No documents linked.</p>{% endif %}
+  <a class="btn btn-ghost btn-sm" href="{% url 'evidence:create' %}">Upload evidence</a>
+  </div>
+</details>
+
+<details class="fold">
+  <summary>Notes &amp; lifecycle events<span class="count">{{ events|length }}</span></summary>
+  <div class="fold-body">
+  {% if events %}
+  <ul class="plain">
+    {% for e in events %}<li>{{ e.event_date }} · {{ e.get_event_type_display }} — {{ e.description }}</li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">No lifecycle events.</p>{% endif %}
+  <details class="add">
+    <summary>Add an event</summary>
     <form method="post" action="{% url 'products:event_add' product.pk %}">
       {% csrf_token %}
-      <label for="id_event_type">Event type</label>{{ event_form.event_type }}
-      <label for="id_event_date">Date</label>{{ event_form.event_date }}
+      <div class="form-row">
+        <div><label for="id_event_type">Event type</label>{{ event_form.event_type }}</div>
+        <div><label for="id_event_date">Date</label>{{ event_form.event_date }}</div>
+      </div>
       <label for="id_description">Description</label>{{ event_form.description }}
-      <div class="actions"><button class="btn btn-ghost" type="submit">Add event</button></div>
+      <div class="actions"><button class="btn" type="submit">Add event</button></div>
     </form>
+  </details>
   </div>
-</div>
+</details>
 {% endblock %}
