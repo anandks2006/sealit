@@ -43,3 +43,21 @@ class HealthAndPwaTests(TestCase):
     def test_login_page_links_manifest(self):
         response = Client().get("/accounts/login/")
         self.assertContains(response, 'rel="manifest"')
+
+
+class TemplateStructureTests(TestCase):
+    def test_divs_balanced_in_page_templates(self):
+        """An extra </div> closes the app shell early and breaks layout (content falls out of <main>)."""
+        import re
+        from pathlib import Path
+
+        from django.conf import settings
+
+        root = Path(settings.BASE_DIR) / "templates"
+        for path in root.rglob("*.html"):
+            if path.name == "base.html":  # branches on auth state; balanced per branch, not in total
+                continue
+            text = re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S)
+            self.assertEqual(
+                len(re.findall(r"<div\b", text)), len(re.findall(r"</div>", text)), f"unbalanced <div> in {path.name}"
+            )
