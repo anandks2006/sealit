@@ -1,0 +1,33 @@
+services:
+  web:
+    build: .
+    # Secrets come from .env (never commit it). SEALIT_TOKEN_KEY is required
+    # in production (Fernet key). Google app credentials are set in the UI
+    # by a staff user (encrypted in DB) — no Google vars needed here.
+    env_file: .env
+    environment:
+      # SQLite on the persistent volume by default; swap for PostgreSQL:
+      # DATABASE_URL=postgresql://sealit:secret@db:5432/sealit
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/db.sqlite3}
+      DJANGO_DEBUG: "0"
+      DJANGO_ALLOWED_HOSTS: "*"
+    ports:
+      - "8000:8000"
+    volumes:
+      - sealit-data:/app/data
+      - sealit-private:/app/private_media
+
+  # Optional PostgreSQL (uncomment DATABASE_URL above to use):
+  # db:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: sealit
+  #     POSTGRES_PASSWORD: change-me
+  #     POSTGRES_DB: sealit
+  #   volumes:
+  #     - sealit-pg:/var/lib/postgresql/data
+
+volumes:
+  sealit-data:
+  sealit-private:
+  # sealit-pg:

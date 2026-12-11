@@ -1,0 +1,2 @@
+# Production serving (used by the Dockerfile; not needed for local dev).
+gunicorn>=22

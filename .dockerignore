@@ -1,0 +1,11 @@
+.git
+.venv
+__pycache__
+*.pyc
+db.sqlite3
+private_media
+staticfiles
+screenshots
+.env
+scripts/_demo_info.json
+*.log

@@ -1,0 +1,4 @@
+# Optional Gmail integration (PRD section 4.14). Core app works without these.
+google-api-python-client>=2.100
+google-auth>=2.30
+google-auth-oauthlib>=1.2

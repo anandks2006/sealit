@@ -1,0 +1,11 @@
+# Sealit core dependencies (no paid cloud / AI services).
+Django>=5.2,<5.3
+Pillow>=10.4
+opencv-python-headless>=4.10
+reportlab>=4.2
+cryptography>=43
+pytesseract>=0.3.13
+pypdf>=5.0
+pypdfium2>=4.0
+qrcode>=8.0
+whitenoise>=6.0

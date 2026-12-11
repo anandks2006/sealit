@@ -1,0 +1,7 @@
+# Optional primary OCR engine (PRD section 4.6 / 10).
+# Large install. The application runs and degrades honestly without it:
+# preprocessing + deterministic extraction still work, and a missing engine
+# records a FAILED extraction that preserves the original evidence.
+# Also requires the Tesseract binary for the secondary engine (optional).
+paddleocr>=3.0
+paddlepaddle>=3.0

@@ -1,0 +1,2 @@
+# Optional PostgreSQL driver (PRD 6.6). Install, set DATABASE_URL, migrate.
+psycopg[binary]>=3.2
