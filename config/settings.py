@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Sealit modules (PRD section 6.2)
     "accounts",
+    "catalog",
     "audit",
 ]
 
