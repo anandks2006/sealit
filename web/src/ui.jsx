@@ -2,32 +2,21 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { animate, motion, useInView, useMotionValue, useSpring } from 'motion/react'
 
-/* Aurora + grid backdrop (CSS only; pauses under reduced motion). */
+/* Solid black backdrop (no gradients). */
 export function Background() {
-  return (
-    <div className="bg" aria-hidden="true">
-      <i className="blob b1" /><i className="blob b2" /><i className="blob b3" />
-      <div className="grid" /><div className="grain" />
-    </div>
-  )
+  return <div className="bg" aria-hidden="true" />
 }
 
-/* Liquid-glass surface with a cursor-following spotlight. */
 const tags = {}
 const tag = (t) => (tags[t] ||= motion.create(t))
 
+/* Translucent glass surface. */
 export function Glass({ as: Tag = 'div', className = '', children, ...p }) {
-  const ref = useRef(null)
-  const move = (e) => {
-    const r = ref.current.getBoundingClientRect()
-    ref.current.style.setProperty('--mx', `${e.clientX - r.left}px`)
-    ref.current.style.setProperty('--my', `${e.clientY - r.top}px`)
-  }
   const M = tag(Tag)
-  return <M ref={ref} onPointerMove={move} className={`glass ${className}`} {...p}>{children}</M>
+  return <M className={`glass ${className}`} {...p}>{children}</M>
 }
 
-/* Shimmer button with press feedback. variant: primary | ghost */
+/* Button with press feedback. variant: primary | ghost */
 export function Button({ variant = 'primary', loading, children, className = '', ...p }) {
   return (
     <motion.button
@@ -36,7 +25,6 @@ export function Button({ variant = 'primary', loading, children, className = '',
       className={`btn ${variant} ${className}`} disabled={loading || p.disabled} {...p}
     >
       <span className="btn-in">{loading ? <i className="spin" /> : children}</span>
-      {variant === 'primary' && <i className="shimmer" />}
     </motion.button>
   )
 }
