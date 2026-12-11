@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Import from Gmail{% endblock %}
+{% block content %}
+<h1>Import from Gmail</h1>
+<p class="muted">Connected as {{ connection.email_address|default:user.email }}. Tick the messages to import — they land in your Evidence Inbox for review, never straight into confirmed records.</p>
+
+<form class="searchbar" method="get" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search Gmail, e.g. invoice OR receipt…" aria-label="Search Gmail">
+  <button class="btn" type="submit">Search</button>
+</form>
+
+{% if messages %}
+<form method="post" action="{% url 'integrations:import_selected' %}">
+  {% csrf_token %}
+  <div class="table-wrap"><table class="list">
+    <thead><tr><th>Import</th><th>Message</th><th>Snippet</th><th>Attachments</th></tr></thead>
+    <tbody>
+    {% for message in messages %}
+    <tr>
+      <td>
+        {% if message.id in already_imported %}
+          <span class="pill pill-active">Imported</span>
+        {% else %}
+          <input type="checkbox" name="message_ids" value="{{ message.id }}" aria-label="Import message {{ message.subject }}">
+        {% endif %}
+      </td>
+      <td><strong>{{ message.subject|default:"(no subject)" }}</strong><br><span class="small muted">from {{ message.from }}</span></td>
+      <td class="small">{{ message.snippet|truncatechars:140 }}</td>
+      <td class="small">{% for a in message.attachments %}{{ a.filename }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="actions"><button class="btn" type="submit">Import selected into Evidence Inbox</button></div>
+</form>
+{% else %}
+<div class="empty"><h2 class="serif">No messages found</h2><p>Try a different search — for example “invoice” or the retailer’s name.</p></div>
+{% endif %}
+{% endblock %}

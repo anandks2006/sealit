@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Gmail{% endblock %}
+{% block content %}
+<h1>Gmail connection</h1>
+<p class="muted">Optional. Sealit asks Google for read-only access so you can pick messages to import into the Evidence Inbox. Your Gmail password is never requested or stored, and imported mail is only ever a suggestion until you review it.</p>
+
+<div class="card" style="max-width:680px">
+{% if not configured %}
+  <h2>Not configured on this server</h2>
+  <p>This Sealit instance has no Google OAuth client configured yet, so Gmail connection is unavailable. Everything else in Sealit works normally without it.</p>
+  <p class="small muted">Server setup: a staff user saves the Google OAuth client credentials in the encrypted form below (no restart, no plaintext files), and registers this exact redirect URI in the Google Cloud OAuth client:<br><code>{{ redirect_uri }}</code></p>
+{% elif connection and connection.status == "CONNECTED" %}
+  <h2>Connected</h2>
+  <dl class="kv">
+    <dt>Account</dt><dd>{{ connection.email_address|default:user.email }}</dd>
+    <dt>Status</dt><dd>{{ connection.get_status_display }}</dd>
+    <dt>Connected</dt><dd>{{ connection.connected_at|date:"Y-m-d H:i" }}</dd>
+    <dt>Last sync</dt><dd>{{ connection.last_sync_at|default:"never" }}</dd>
+  </dl>
+  <div class="actions">
+    <a class="btn" href="{% url 'integrations:messages' %}">Choose messages to import</a>
+    <form class="inline-form" method="post" action="{% url 'integrations:disconnect' %}" onsubmit="return confirm('Disconnect Gmail and delete stored credentials?');">{% csrf_token %}<button class="btn btn-danger" type="submit">Disconnect &amp; revoke</button></form>
+  </div>
+  <p class="small muted">Imported messages are deduplicated by Gmail message ID. Already-imported messages won’t be imported twice.</p>
+{% else %}
+  <h2>Not connected</h2>
+  <p class="small muted">Before connecting, make sure this exact redirect URI is listed under <em>Authorized redirect URIs</em> in your Google Cloud OAuth client:<br><code>{{ redirect_uri }}</code></p>
+  <p><a class="btn" href="{% url 'integrations:connect' %}">Connect Gmail</a></p>
+  <p class="small muted">You’ll be sent to Google to grant read-only access. You can disconnect and revoke access any time; disconnecting also removes the stored (encrypted) credentials from this server.</p>
+  {% if connection %}<p class="small">Current status: {{ connection.get_status_display }}</p>{% endif %}
+{% endif %}
+</div>
+{% if app_config_form %}
+<div class="card" style="max-width:680px">
+  <h2>App OAuth credentials (staff only)</h2>
+  <p class="small muted">These identify the Sealit app itself — created once in Google Cloud Console (Credentials → OAuth client ID, Web application, with the redirect URI above). The secret is stored encrypted and never shown again. Each user then connects their own Google account with the button above.</p>
+  <p class="small muted">For the <strong>Sign in with Google</strong> button on the login page, also register this redirect URI on the same OAuth client:<br><code>{{ request.scheme }}://{{ request.get_host }}/accounts/google/callback/</code></p>
+  {% if configured %}<p><span class="pill pill-active">Configured</span> <span class="small muted">source: {{ configured_source }}</span></p>{% endif %}
+  <form method="post" action="{% url 'integrations:app_config_save' %}">
+    {% csrf_token %}
+    <label for="id_client_id">OAuth Client ID</label>{{ app_config_form.client_id }}<div class="helptext">{{ app_config_form.client_id.help_text }}</div>
+    <label for="id_client_secret">OAuth Client Secret</label>{{ app_config_form.client_secret }}<div class="helptext">{{ app_config_form.client_secret.help_text }}</div>
+    <div class="actions"><button class="btn" type="submit">Save app credentials</button></div>
+  </form>
+</div>
+{% endif %}
+<p class="small muted">No Gmail? You can still paste SMS text, upload WhatsApp exports, or upload any invoice file from the <a href="{% url 'evidence:create' %}">Evidence Inbox</a>.</p>
+{% endblock %}

@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "ownership",
     "passports",
     "sharing",
+    "integrations",
     "audit",
 ]
 
