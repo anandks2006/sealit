@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Shared Passports{% endblock %}
+{% block content %}
+<h1>Shared passports</h1>
+<p class="muted">Sharing shows only the sections and files you select — never your whole account. Revoke any time; revoked or expired access stops immediately.</p>
+
+{% if just_created_url %}
+<div class="card">
+  <h2>Your new share link (shown once)</h2>
+  <p><input type="text" readonly value="{{ just_created_url }}" onclick="this.select()"></p>
+  <p class="small muted">Copy it now. Only a hash of the token is stored, so this full link cannot be shown again.</p>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Create a share link</h2>
+    <form method="post">
+      {% csrf_token %}<input type="hidden" name="kind" value="link">
+      {{ link_form.non_field_errors }}
+      <label for="id_product">Product</label>{{ link_form.product }}{{ link_form.product.errors }}
+      <p class="small muted">Tip: open this page with <code>?product=ID</code> to preselect a product and its documents.</p>
+      <fieldset><legend>Visible sections</legend>
+      {% for choice in link_form.sections %}<div class="checkbox-line">{{ choice.tag }}<label for="{{ choice.id_for_label }}" style="margin:0">{{ choice.choice_label }}</label></div>{% endfor %}
+      </fieldset>
+      <fieldset><legend>Documents (opt-in, per file)</legend>
+      {% for choice in link_form.documents %}<div class="checkbox-line">{{ choice.tag }}<label for="{{ choice.id_for_label }}" style="margin:0">{{ choice.choice_label }}</label></div>{% empty %}<p class="small muted">No documents linked to the selected product.</p>{% endfor %}
+      </fieldset>
+      <label for="id_password">Link password (optional)</label>{{ link_form.password }}
+      <div class="form-row">
+        <div><label for="id_expires_in_days">Expires after (days)</label>{{ link_form.expires_in_days }}</div>
+        <div><label for="id_max_views">Max views</label>{{ link_form.max_views }}</div>
+      </div>
+      <div class="actions"><button class="btn" type="submit">Create link</button></div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Share with a Sealit user</h2>
+    <form method="post">
+      {% csrf_token %}<input type="hidden" name="kind" value="user">
+      {{ share_form.non_field_errors }}
+      <label for="id_product">Product</label>{{ share_form.product }}
+      <label for="id_recipient_email">Recipient’s Sealit email</label>{{ share_form.recipient_email }}{{ share_form.recipient_email.errors }}
+      <fieldset><legend>Visible sections</legend>
+      {% for choice in share_form.sections %}<div class="checkbox-line">{{ choice.tag }}<label for="{{ choice.id_for_label }}" style="margin:0">{{ choice.choice_label }}</label></div>{% endfor %}
+      </fieldset>
+      <div class="actions"><button class="btn" type="submit">Share passport</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Your share links</h2>
+  {% if links %}
+  <div class="table-wrap"><table class="list">
+    <thead><tr><th>Product</th><th>Status</th><th>Expires</th><th>Views</th><th></th></tr></thead>
+    <tbody>
+    {% for link in links %}
+    <tr>
+      <td><a href="{% url 'products:detail' link.product.pk %}">{{ link.product.name }}</a></td>
+      <td><span class="pill {% if link.is_accessible %}pill-active{% else %}pill-bad{% endif %}">{% if link.is_revoked %}Revoked{% elif link.is_expired %}Expired{% elif link.views_exhausted %}Views used up{% else %}Active{% endif %}</span></td>
+      <td>{{ link.expires_at|default:"never" }}</td>
+      <td>{{ link.view_count }}{% if link.max_views %} / {{ link.max_views }}{% endif %}</td>
+      <td>{% if link.is_accessible %}<form class="inline-form" method="post" action="{% url 'sharing:revoke_link' link.pk %}" onsubmit="return confirm('Revoke this link? It stops working immediately.');">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Revoke</button></form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">No links yet.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Passports you shared with people</h2>
+  {% if shares %}
+  <ul>
+    {% for share in shares %}
+    <li><a href="{% url 'products:detail' share.product.pk %}">{{ share.product.name }}</a> → {{ share.recipient_email }}
+      <span class="pill {% if share.is_active %}pill-active{% else %}pill-bad{% endif %}">{{ share.status }}</span>
+      {% if share.is_active %}<form class="inline-form" method="post" action="{% url 'sharing:revoke_share' share.pk %}">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Revoke</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Nothing shared with registered users yet.</p>{% endif %}
+</div>
+
+<div class="card">
+  <h2>Shared with you</h2>
+  {% if received %}
+  <ul>
+    {% for share in received %}<li><a href="{% url 'sharing:recipient_passport' share.pk %}">{{ share.product.name }}</a> <span class="muted small">from {{ share.owner.email }}</span></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">Nobody has shared a passport with you yet.</p>{% endif %}
+</div>
+{% endblock %}

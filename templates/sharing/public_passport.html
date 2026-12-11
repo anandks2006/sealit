@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Shared passport{% endblock %}
+{% block content %}
+<p><span class="stamp">Shared passport · generated {{ generated_at }}</span></p>
+<p class="muted small">You’re viewing selected information the owner chose to share. This page does not give access to the owner’s account.</p>
+
+{% if "image" in permissions and "identity" not in permissions and product.image %}
+<div class="card">
+  {% if share_token %}<p><img src="{% url 'sharing:public_link_image' share_token %}" alt="" style="max-width:320px;border-radius:8px"></p>
+  {% elif recipient_share_pk %}<p><img src="{% url 'sharing:recipient_image' recipient_share_pk %}" alt="" style="max-width:320px;border-radius:8px"></p>{% endif %}
+</div>
+{% endif %}
+
+{% if "identity" in permissions %}
+<div class="card">
+  <h2>Product identity</h2>
+  {% if "image" in permissions and product.image %}
+    {% if share_token %}<p><img src="{% url 'sharing:public_link_image' share_token %}" alt="" style="max-width:320px;border-radius:8px"></p>
+    {% elif recipient_share_pk %}<p><img src="{% url 'sharing:recipient_image' recipient_share_pk %}" alt="" style="max-width:320px;border-radius:8px"></p>{% endif %}
+  {% endif %}
+  <dl class="kv">
+    <dt>Name</dt><dd>{{ product.name }}</dd>
+    <dt>Brand / model</dt><dd>{{ product.brand }} {{ product.model }}</dd>
+    <dt>Manufacturer</dt><dd>{{ product.manufacturer|default:"—" }}</dd>
+    <dt>Model number</dt><dd>{{ product.model_number|default:"—" }}</dd>
+    <dt>Category</dt><dd>{{ product.category.name|default:"—" }}</dd>
+    <dt>Status</dt><dd>{{ product.get_current_status_display }}</dd>
+  </dl>
+  {% if product.description %}<p>{{ product.description }}</p>{% endif %}
+</div>
+{% endif %}
+
+{% if "identifiers" in permissions %}
+<div class="card"><h2>Identifiers</h2>
+{% if identifiers %}<ul>{% for i in identifiers %}<li>{{ i.get_identifier_type_display }}: <strong>{{ i.identifier_value }}</strong></li>{% endfor %}</ul>{% else %}<p class="not-recorded">None recorded</p>{% endif %}
+</div>
+{% endif %}
+
+{% if "acquisition" in permissions %}
+<div class="card"><h2>Acquisition</h2>
+<dl class="kv"><dt>Method</dt><dd>{{ product.get_acquisition_type_display }}</dd><dt>Date</dt><dd>{{ product.acquisition_date|default:"—" }}</dd><dt>Current owner (as recorded)</dt><dd>{{ current_owner }}</dd></dl>
+</div>
+{% endif %}
+
+{% if "purchase" in permissions %}
+<div class="card"><h2>Purchase details</h2>
+{% if purchases %}{% for purchase in purchases %}
+<p>{{ purchase.retailer_name|default:"Purchase" }}{% if purchase.invoice_number %} · invoice {{ purchase.invoice_number }}{% endif %}{% if purchase.purchase_date %} · {{ purchase.purchase_date }}{% endif %}{% if purchase.total %} · {{ purchase.currency }} {{ purchase.total }}{% endif %}</p>
+{% endfor %}{% else %}<p class="not-recorded">No purchase recorded</p>{% endif %}
+</div>
+{% endif %}
+
+{% if "documents" in permissions %}
+<div class="card"><h2>Shared documents</h2>
+{% if shared_files %}
+<ul>
+{% for attachment in shared_files %}
+<li>
+{% if share_token %}<a href="{% url 'sharing:public_link_file' share_token attachment.pk %}">{{ attachment.file_name }}</a>
+{% elif recipient_share_pk %}<a href="{% url 'sharing:recipient_file' recipient_share_pk attachment.pk %}">{{ attachment.file_name }}</a>{% endif %}
+<span class="muted small">({{ attachment.evidence_item.get_evidence_type_display }})</span></li>
+{% endfor %}
+</ul>
+{% else %}<p class="not-recorded">No documents were selected for sharing</p>{% endif %}
+</div>
+{% endif %}
+
+{% if "warranty" in permissions %}
+<div class="card"><h2>Warranty &amp; coverage</h2>
+{% if warranties %}<ul>{% for w in warranties %}<li>{{ w.get_coverage_type_display }} — {{ w.provider|default:"provider not recorded" }} <span class="pill">{{ w.effective_status_label }}</span> ends {{ w.end_date|default:"unknown" }}</li>{% endfor %}</ul>{% else %}<p class="not-recorded">None recorded</p>{% endif %}
+</div>
+{% endif %}
+
+{% if "service" in permissions %}
+<div class="card"><h2>Service history</h2>
+{% if services %}<ul>{% for s in services %}<li>{{ s.service_date }} · {{ s.get_service_type_display }} — {{ s.provider }} {{ s.work_performed|truncatechars:80 }}</li>{% endfor %}</ul>{% else %}<p class="not-recorded">None recorded</p>{% endif %}
+</div>
+{% endif %}
+
+{% if "ownership" in permissions %}
+<div class="card"><h2>Ownership history</h2>
+{% if ownership_events %}<ul>{% for e in ownership_events %}<li>{{ e.event_date }} · {{ e.get_event_type_display }} → {{ e.new_owner_description|default:"—" }} <span class="small muted">({{ e.get_confirmation_status_display }})</span></li>{% endfor %}</ul>{% else %}<p class="not-recorded">None recorded</p>{% endif %}
+</div>
+{% endif %}
+
+<p class="small muted">Summarised from the owner’s records. User-recorded or document-extracted information has not been independently verified by Sealit.</p>
+{% endblock %}

@@ -41,4 +41,5 @@ urlpatterns = [
     path("service/", include("servicing.urls")),
     path("ownership/", include("ownership.urls")),
     path("passports/", include("passports.urls")),
+    path("sharing/", include("sharing.urls")),
 ]
