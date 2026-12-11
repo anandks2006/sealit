@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     # Sealit modules (PRD section 6.2)
+    "audit",
 ]
 
 MIDDLEWARE = [
