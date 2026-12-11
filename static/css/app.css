@@ -249,3 +249,12 @@ pre.raw { white-space: pre-wrap; word-break: break-word; background: var(--paper
   padding: .2rem .6rem; transform: rotate(-2deg); font-family: Georgia, serif; font-size: .8rem;
 }
 hr.sep { border: none; border-top: 1px solid var(--line); margin: 1.4rem 0; }
+
+/* Dashboard: capture + attention */
+.capture { border-left: 4px solid var(--wax); }
+.attention { list-style: none; margin: 0; padding: 0; }
+.attention li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.attention li:first-child { border-top: 0; }
+.att-warn span::before { content: "⚠ "; color: var(--wax); }
+.att-info span::before { content: "● "; color: var(--teal); }
+.att-muted span::before { content: "○ "; color: var(--muted); }

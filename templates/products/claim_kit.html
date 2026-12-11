@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Claim kit — {{ product.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'products:detail' product.pk %}">← {{ product.name }}</a></p>
+<h1>Claim kit</h1>
+<p class="muted">Something wrong with your {{ product }}? Everything a support desk will ask for, in one place.</p>
+
+<div class="card">
+  <h2 style="margin-top:0">Coverage</h2>
+  {% if primary %}
+    <p><span class="pill pill-active">{{ primary.effective_status_label }}</span>
+      {{ primary.get_coverage_type_display }}{% if primary.provider %} · {{ primary.provider }}{% endif %}</p>
+    <p>Ends <strong>{{ primary.end_date }}</strong>{% if primary.remaining_days is not None %} ({{ primary.remaining_days }} day{{ primary.remaining_days|pluralize }} left){% endif %}.
+      {% if primary.reference_number %}Reference: <strong>{{ primary.reference_number }}</strong>.{% endif %}</p>
+    {% if primary.claim_contact %}<p>Claim contact: <strong>{{ primary.claim_contact }}</strong></p>{% else %}<p class="muted small">No claim contact saved — <a href="{% url 'warranties:edit' primary.pk %}">add one</a> so it’s here next time.</p>{% endif %}
+    {% if primary.terms %}<details><summary>Terms you recorded</summary><p>{{ primary.terms|linebreaksbr }}</p></details>{% endif %}
+  {% else %}
+    <div class="msg msg-warning">No active coverage on record. {% if warranties %}Your recorded warranties have ended or have unknown dates — check them below.{% else %}<a href="{% url 'warranties:create' %}?product={{ product.pk }}">Add a warranty</a> if you have one.{% endif %}</div>
+  {% endif %}
+  {% if warranties|length > 1 or not primary %}<ul>{% for w in warranties %}<li><a href="{% url 'warranties:detail' w.pk %}">{{ w }}</a> — {{ w.effective_status_label }}{% if w.end_date %}, ends {{ w.end_date }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2 style="margin-top:0">Product</h2>
+    <p><strong>{{ product }}</strong>{% if product.model_number %}<br>Model no. {{ product.model_number }}{% endif %}
+    {% if serial %}<br>{{ serial.get_identifier_type_display }}: <strong>{{ serial.identifier_value }}</strong>{% else %}<br><span class="muted">No serial number saved.</span>{% endif %}
+    {% if purchased %}<br>Purchased {{ purchased }}{% if retailer %} from {{ retailer }}{% endif %}{% endif %}</p>
+    {% if services %}<h3>Service history</h3><ul>{% for s in services %}<li>{{ s.service_date }} — {{ s.get_service_type_display }}{% if s.work_performed %}: {{ s.work_performed|truncatechars:80 }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Your documents</h2>
+    {% for a in documents %}<p><a href="{% url 'evidence:download' a.evidence_item_id a.pk %}">{{ a.evidence_item.title|default:a.file_name }}</a> <span class="muted small">{{ a.file_name }}</span></p>
+    {% empty %}<p class="muted">No documents linked yet. Upload the invoice from the Evidence Inbox.</p>{% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Message to support</h2>
+  <textarea id="claim-message" rows="8" style="width:100%">{{ message }}</textarea>
+  <p class="actions"><button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('claim-message').value);this.textContent='Copied'">Copy message</button>
+    <button class="btn btn-ghost" type="button" onclick="window.print()">Print</button>
+    {% if primary %}<a class="btn btn-ghost" href="{% url 'warranties:claim_create' primary.pk %}">Record this claim</a>{% endif %}</p>
+</div>
+{% endblock %}

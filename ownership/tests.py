@@ -124,7 +124,28 @@ class CrossAccountTransferTests(TestCase):
         self.assertEqual(service.work_performed, "New lens")             # history travels
         self.assertEqual(self.product.warranties.count(), 1)
         self.assertFalse(EvidenceAssociation.objects.filter(evidence_item=invoice, product=self.product).exists())
-        self.assertTrue(EvidenceAssociation.objects.filter(evidence_item=manual, product=self.product).exists())
+        # the manual is COPIED to the buyer as a real item they own; the seller keeps their original
+        copied = EvidenceAssociation.objects.get(product=self.product, evidence_item__owner=self.recipient).evidence_item
+        self.assertEqual(copied.evidence_type, "PRODUCT_MANUAL")
+        self.assertTrue(EvidenceItem.objects.filter(pk=manual.pk, owner=self.sender).exists())
+        self.assertFalse(EvidenceAssociation.objects.filter(product=self.product, evidence_item__owner=self.sender).exists())
+
+    def test_transferred_document_file_is_readable_by_the_buyer(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from evidence.models import EvidenceAssociation
+        from evidence.services import create_evidence
+
+        manual = create_evidence(self.sender, title="Manual", evidence_type="PRODUCT_MANUAL",
+                                 uploads=[SimpleUploadedFile("m.txt", b"how to use", content_type="text/plain")])
+        EvidenceAssociation.objects.create(evidence_item=manual, product=self.product)
+        accept_transfer(self._pending(), self.recipient)
+        copy = EvidenceAssociation.objects.get(product=self.product).evidence_item
+        self.assertEqual(copy.owner, self.recipient)
+        self.client.force_login(self.recipient)
+        att = copy.attachments.get()
+        response = self.client.get(reverse("evidence:download", args=[copy.pk, att.pk]))
+        self.assertEqual(b"".join(response.streaming_content), b"how to use")
 
     def test_only_recipient_can_respond(self):
         from django.core.exceptions import ValidationError

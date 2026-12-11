@@ -145,9 +145,18 @@ def decimal_or_none(value):
         return None
 
 
+def add_months(day, months):
+    """Calendar-aware month addition (Jan 31 + 1 month = Feb 28/29)."""
+    import calendar
+
+    index = day.month - 1 + months
+    year, month = day.year + index // 12, index % 12 + 1
+    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
+
+
 @transaction.atomic
 def accept_review(item, user, *, reviewed, product=None, purchase=None,
-                  create_purchase=False, new_product_name=""):
+                  create_purchase=False, new_product_name="", warranty_months=None):
     """Confirm reviewed values and optionally create purchase/product records.
 
     OCR output alone never becomes a confirmed record: everything passed
@@ -242,5 +251,27 @@ def accept_review(item, user, *, reviewed, product=None, purchase=None,
                 identifier_value=serial_value[:255],
             )
 
+    created_warranty = None
+    if product is not None and warranty_months:
+        from datetime import date
+
+        from warranties.models import Warranty
+
+        start = reviewed.get("purchase_date") or (created_purchase.purchase_date if created_purchase else None)
+        if isinstance(start, str):
+            start = date.fromisoformat(start)
+        created_warranty = Warranty.objects.create(
+            product=product,
+            provider=(reviewed.get("retailer") or "")[:200],
+            start_date=start,
+            end_date=add_months(start, int(warranty_months)) if start else None,
+            notes=f"{warranty_months}-month warranty read from receipt #{item.pk}; confirmed by you at review.",
+        )
+        EvidenceAssociation.objects.get_or_create(
+            evidence_item=item, warranty=created_warranty,
+            defaults={"association_type": AssociationType.WARRANTY_FOR, "created_by": user},
+        )
+
     item.transition(ProcessingStatus.ACCEPTED)
-    return {"purchase": created_purchase, "product": created_product, "serial_duplicate": serial_duplicate}
+    return {"purchase": created_purchase, "product": created_product,
+            "warranty": created_warranty, "serial_duplicate": serial_duplicate}

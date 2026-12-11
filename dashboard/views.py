@@ -59,7 +59,36 @@ def home(request):
         for product in incomplete.prefetch_related("identifiers", "purchase_items")[:8]
     ]
 
+    # "Needs attention": the few things worth acting on today.
+    from django.urls import reverse
+
+    from ownership.models import OwnershipEvent, TransferStatus
+
+    attention = []
+    for w in expiring[:5]:
+        days = w.remaining_days()
+        attention.append({"level": "warn", "url": reverse("products:claim_kit", args=[w.product_id]),
+                          "text": f"{w.product.name}: warranty ends in {days} day{'s' if days != 1 else ''}",
+                          "action": "Claim kit"})
+    for event in OwnershipEvent.objects.filter(
+        transfer_recipient=user, transfer_status=TransferStatus.PENDING
+    ).select_related("product"):
+        attention.append({"level": "info", "url": reverse("ownership:list"),
+                          "text": f"{event.product.name} was offered to you", "action": "Respond"})
+    needs_review_count = EvidenceItem.objects.filter(owner=user, processing_status=ProcessingStatus.NEEDS_REVIEW).count()
+    if needs_review_count:
+        attention.append({"level": "info", "url": reverse("evidence:list") + "?status=NEEDS_REVIEW",
+                          "text": f"{needs_review_count} receipt{'s' if needs_review_count != 1 else ''} ready to review",
+                          "action": "Review"})
+    unprotected = active_products.filter(warranties__isnull=True)
+    unprotected_count = unprotected.count()
+    if unprotected_count:
+        attention.append({"level": "muted", "url": reverse("products:list"),
+                          "text": f"{unprotected_count} product{'s' if unprotected_count != 1 else ''} with no warranty recorded",
+                          "action": "Fix"})
+
     context = {
+        "attention": attention,
         "total_products": active_products.count(),
         "by_category": by_category,
         "active_warranties": active_count,
@@ -71,7 +100,7 @@ def home(request):
         "recent_products": active_products.order_by("-created_at")[:6],
         "recent_services": ServiceRecord.objects.filter(product__owner=user).select_related("product")[:6],
         "recent_evidence": EvidenceItem.objects.filter(owner=user)[:6],
-        "needs_review_count": EvidenceItem.objects.filter(owner=user, processing_status=ProcessingStatus.NEEDS_REVIEW).count(),
+        "needs_review_count": needs_review_count,
         "today": timezone.localdate(),
     }
     return render(request, "dashboard/home.html", context)

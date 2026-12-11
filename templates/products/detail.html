@@ -10,7 +10,8 @@
 </p>
 
 <div class="actions">
-  <a class="btn" href="{% url 'passports:page' product.pk %}">View passport</a>
+  <a class="btn" href="{% url 'products:claim_kit' product.pk %}">Claim kit</a>
+  <a class="btn btn-ghost" href="{% url 'passports:page' product.pk %}">View passport</a>
   <a class="btn btn-ghost" href="{% url 'passports:pdf' product.pk %}">Export PDF…</a>
   <a class="btn btn-ghost" href="{% url 'sharing:manage' %}?product={{ product.pk }}">Share…</a>
   <a class="btn btn-ghost" href="{% url 'products:edit' product.pk %}">Edit details</a>

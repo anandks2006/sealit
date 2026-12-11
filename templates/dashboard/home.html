@@ -1,8 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
-<p class="muted">Your registry at a glance — everything below is calculated from your own records.</p>
+<h1>Today</h1>
+<div class="card capture">
+  <h2 class="serif" style="margin-top:0">Got a new receipt?</h2>
+  <p class="muted">Snap or upload it. Sealit reads it on your own server, you check it once, and the product, purchase and warranty are saved together — with a reminder before coverage ends.</p>
+  <p><a class="btn" href="{% url 'evidence:camera' %}">Scan a receipt</a>
+     <a class="btn btn-ghost" href="{% url 'evidence:create' %}">Upload or paste</a></p>
+</div>
+
+<div class="card">
+  <h2 style="margin-top:0">Needs your attention</h2>
+  {% if attention %}
+  <ul class="attention">
+    {% for a in attention %}<li class="att-{{ a.level }}"><span>{{ a.text }}</span> <a class="btn btn-ghost" href="{{ a.url }}">{{ a.action }}</a></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">All clear — nothing needs you right now.</p>{% endif %}
+</div>
 
 <div class="stats">
   <a class="stat" href="{% url 'products:list' %}"><span class="num">{{ total_products }}</span><br><span class="label">Registered products</span></a>

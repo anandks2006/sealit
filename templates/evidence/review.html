@@ -54,6 +54,12 @@
       <p class="small muted">These items are used when you create a purchase below. Edit the purchase afterwards if needed.</p>
       {% endif %}
 
+      <h3>Save it all in one go</h3>
+      <p class="small muted">Tick the boxes below and Sealit creates the purchase, the product and its warranty together — you can fix any of it later.</p>
+      <div class="form-row">
+        <div><label for="id_warranty_months">{{ form.warranty_months.label }}</label>{{ form.warranty_months }}<div class="helptext">{{ form.warranty_months.help_text }}</div></div>
+        <div></div>
+      </div>
       <h3>Link it up</h3>
       <label for="id_product">Existing product</label>{{ form.product }}
       <label for="id_purchase">Existing purchase</label>{{ form.purchase }}

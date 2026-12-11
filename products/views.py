@@ -180,3 +180,42 @@ def product_photo(request, pk):
         return FileResponse(product.image.open("rb"), as_attachment=False)
     except (FileNotFoundError, OSError):
         raise Http404("Photograph file is missing.")
+
+
+@login_required
+def claim_kit(request, pk):
+    """Everything a support desk asks for, on one printable page."""
+    from evidence.models import EvidenceAssociation
+    from servicing.models import ServiceRecord
+    from warranties.models import Warranty, WarrantyStatus
+
+    product = owned_product(request, pk)
+    warranties = list(Warranty.objects.filter(product=product).prefetch_related("claims"))
+    for w in warranties:
+        w.effective_status = w.computed_status()
+    covering = [w for w in warranties if w.effective_status not in (WarrantyStatus.EXPIRED, WarrantyStatus.CANCELLED, WarrantyStatus.UNKNOWN)]
+    primary = min(covering, key=lambda w: w.end_date or w.start_date) if covering else None
+    first_item = product.purchase_items.select_related("purchase").first()
+    serial = product.identifiers.first()
+    documents = [
+        attachment
+        for link in EvidenceAssociation.objects.filter(product=product, evidence_item__owner=request.user)
+        .select_related("evidence_item").prefetch_related("evidence_item__attachments")
+        for attachment in link.evidence_item.attachments.all()
+    ]
+    lines = [f"Hello, I'd like to make a warranty claim for my {product}."]
+    if serial:
+        lines.append(f"{serial.get_identifier_type_display()}: {serial.identifier_value}")
+    purchased = (first_item.purchase.purchase_date if first_item else None) or product.acquisition_date
+    if purchased:
+        lines.append(f"Purchased: {purchased}")
+    if primary and primary.reference_number:
+        lines.append(f"Warranty reference: {primary.reference_number}")
+    lines.append("The issue: <describe the problem>")
+    lines.append("I can provide the invoice and product details on request. Thank you.")
+    return render(request, "products/claim_kit.html", {
+        "product": product, "primary": primary, "warranties": warranties, "serial": serial,
+        "purchased": purchased, "retailer": first_item.purchase.retailer_name if first_item else "",
+        "documents": documents, "services": ServiceRecord.objects.filter(product=product),
+        "message": "\n".join(lines),
+    })

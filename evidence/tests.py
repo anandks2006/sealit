@@ -278,3 +278,37 @@ class AsyncOcrModeTests(TestCase):
             self.client.post(reverse("evidence:process", args=[item.pk]))
             item.refresh_from_db()
             self.assertEqual(item.processing_status, "RECEIVED")
+
+
+class OneConfirmCaptureTests(TestCase):
+    def test_receipt_becomes_purchase_product_and_warranty_in_one_review(self):
+        from datetime import date
+
+        from warranties.models import Warranty
+
+        from .services import add_months
+
+        self.assertEqual(add_months(date(2026, 1, 31), 1), date(2026, 2, 28))
+        self.assertEqual(add_months(date(2026, 12, 15), 24), date(2028, 12, 15))
+
+        user = User.objects.create_user(email="cap@example.com", password="x" * 12)
+        self.client.force_login(user)
+        text = RECEIPT + "Includes 2 year warranty\n"
+        self.client.post(reverse("evidence:create"), {
+            "title": "t", "evidence_type": "PURCHASE_INVOICE", "source_type": "SMS_PASTE", "raw_text": text})
+        item = EvidenceItem.objects.get()
+        page = self.client.get(reverse("evidence:review", args=[item.pk]))
+        form = page.context["form"]
+        self.assertEqual(form.initial["warranty_months"], 24)
+        self.assertTrue(form.initial["create_purchase"])
+        self.assertEqual(form.initial["new_product_name"], "USB Drive")
+
+        response = self.client.post(reverse("evidence:review", args=[item.pk]), {
+            "action": "accept", "evidence_type": "PURCHASE_INVOICE", "retailer": "TechWorld",
+            "purchase_date": "2026-12-01", "currency": "USD", "total": "250.00",
+            "warranty_months": "24", "create_purchase": "on", "new_product_name": "USB Drive"})
+        self.assertEqual(response.status_code, 302)
+        warranty = Warranty.objects.get(product__owner=user)
+        self.assertEqual((warranty.start_date, warranty.end_date), (date(2026, 12, 1), date(2028, 12, 1)))
+        self.assertEqual(warranty.computed_status(date(2027, 1, 1)), "ACTIVE")
+        self.assertTrue(warranty.evidence_links.exists())

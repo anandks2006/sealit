@@ -183,9 +183,15 @@ def evidence_review(request, pk):
                 purchase=form.cleaned_data["purchase"],
                 create_purchase=form.cleaned_data["create_purchase"],
                 new_product_name=form.cleaned_data["new_product_name"].strip(),
+                warranty_months=form.cleaned_data["warranty_months"],
             )
             log_action(request.user, "evidence.accept", item, {"created_purchase": bool(result["purchase"]), "created_product": bool(result["product"])})
-            messages.success(request, "Evidence accepted. Your confirmed details were saved.")
+            if result.get("warranty"):
+                w = result["warranty"]
+                messages.success(request, f"Saved. Warranty until {w.end_date} — we'll remind you before it ends." if w.end_date
+                                 else "Saved. Warranty created (add a purchase date to calculate its end).")
+            else:
+                messages.success(request, "Evidence accepted. Your confirmed details were saved.")
             if result.get("serial_duplicate"):
                 messages.warning(request, "Heads up: another of your products already has this serial number. Check the product's identifiers.")
             return redirect("evidence:detail", pk=item.pk)
@@ -195,6 +201,12 @@ def evidence_review(request, pk):
             "subtotal", "tax", "discount", "delivery_charge", "total", "serial_number",
         )}
         initial["purchase_date"] = extracted.get("purchase_date") or None
+        initial["warranty_months"] = extracted.get("warranty_months")
+        # One-confirm capture: default to creating the purchase and a product from the first line item.
+        initial["create_purchase"] = True
+        lines = extracted.get("line_items") or []
+        if lines and isinstance(lines[0], dict):
+            initial["new_product_name"] = str(lines[0].get("description", ""))[:200]
         initial["evidence_type"] = item.evidence_type
         form = ReviewForm(initial=initial, owner=request.user)
 

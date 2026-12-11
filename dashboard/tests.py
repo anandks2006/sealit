@@ -114,3 +114,38 @@ class MissingInfoCountTests(TestCase):
         response = self.client.get(reverse("dashboard:home"))
         self.assertEqual(response.context["missing_count"], 60)
         self.assertEqual(len(response.context["missing_products"]), 8)
+
+
+class AttentionAndClaimKitTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="a@example.com", password="x" * 12)
+        self.other = User.objects.create_user(email="b@example.com", password="x" * 12)
+        self.product = Product.objects.create(owner=self.user, name="Fridge", brand="Bosch")
+        self.client.force_login(self.user)
+
+    def test_dashboard_surfaces_expiring_warranty_and_unprotected_products(self):
+        Warranty.objects.create(product=self.product, provider="Bosch",
+                                end_date=timezone.localdate() + timedelta(days=5))
+        Product.objects.create(owner=self.user, name="Kettle")
+        response = self.client.get(reverse("dashboard:home"))
+        texts = [a["text"] for a in response.context["attention"]]
+        self.assertTrue(any("Fridge: warranty ends in 5 days" in t for t in texts))
+        self.assertTrue(any("1 product with no warranty recorded" in t for t in texts))
+        self.assertContains(response, "Scan a receipt")
+
+    def test_claim_kit_shows_coverage_and_message(self):
+        from products.models import ProductIdentifier
+
+        ProductIdentifier.objects.create(product=self.product, identifier_value="SN-123")
+        Warranty.objects.create(product=self.product, provider="Bosch", reference_number="REF-9",
+                                end_date=timezone.localdate() + timedelta(days=100))
+        response = self.client.get(reverse("products:claim_kit", args=[self.product.pk]))
+        self.assertContains(response, "REF-9")
+        self.assertContains(response, "SN-123")
+        self.assertContains(response, "I&#x27;d like to make a warranty claim")
+
+    def test_claim_kit_without_coverage_does_not_crash_and_is_owner_only(self):
+        url = reverse("products:claim_kit", args=[self.product.pk])
+        self.assertContains(self.client.get(url), "No active coverage on record")
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(url).status_code, 404)
