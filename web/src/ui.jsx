@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from './api.js'
 import { animate, motion, useInView, useMotionValue, useSpring } from 'motion/react'
 
-/* Solid black backdrop (no gradients). */
+/* Black backdrop (glow is CSS). */
 export function Background() {
   return <div className="bg" aria-hidden="true" />
 }
