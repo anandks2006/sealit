@@ -14,7 +14,7 @@ export default function Warranties() {
       <motion.div variants={list} initial="hidden" animate="show" className="stack">
         {data.results.map((w) => (
           <Glass key={w.id} variants={item} className="card-link">
-            <Link to={`/products/${w.product_id}`} className="row simple">
+            <Link to={`/products/${w.product_id}`} className="row has-pill">
               <div><b>{w.product}</b><small>{w.provider}</small></div><Pill w={w} /><Meter meter={w.meter} />
             </Link>
           </Glass>

@@ -79,7 +79,7 @@ export function ProductDetail() {
           <h2>Coverage</h2>
           {data.warranties.length === 0 && <p className="muted">No warranty recorded.</p>}
           {data.warranties.map((w) => (
-            <div key={w.id} className="row"><div><b>{w.provider}</b><small>{w.end_date ? `until ${w.end_date}` : 'End date unknown'}</small></div><Pill w={w} /><Meter meter={w.meter} /></div>
+            <div key={w.id} className="row has-pill"><div><b>{w.provider}</b><small>{w.end_date ? `until ${w.end_date}` : 'End date unknown'}</small></div><Pill w={w} /><Meter meter={w.meter} /></div>
           ))}
         </Glass>
         <Glass variants={item}>
