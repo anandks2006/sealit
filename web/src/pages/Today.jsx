@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { Button } from '../ui.jsx'
 import { motion } from 'motion/react'
 import { Counter, Glass, Meter, Pill, item, list, useFetch } from '../ui.jsx'
 
@@ -12,6 +13,7 @@ export default function Today({ user }) {
     <motion.div variants={list} initial="hidden" animate="show">
       <motion.header variants={item} className="head">
         <h1>Hello, <span className="grad">{user.name}</span></h1>
+        <div><Link to="/evidence/new"><Button>Scan a receipt</Button></Link></div>
         <p className="muted">{new Date(data.date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       </motion.header>
       <motion.div variants={list} className="stats">

@@ -7,10 +7,12 @@ import Login from './pages/Login.jsx'
 import Today from './pages/Today.jsx'
 import { Products, ProductDetail } from './pages/Products.jsx'
 import Warranties from './pages/Warranties.jsx'
+import { Evidence, Scan, Review } from './pages/Evidence.jsx'
 
 const NAV = [['/', 'Today', 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
   ['/products', 'Products', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'],
-  ['/warranties', 'Warranties', 'M12 2l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V5zM8.5 12l2.5 2.5 4.5-5']]
+  ['/warranties', 'Warranties', 'M12 2l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V5zM8.5 12l2.5 2.5 4.5-5'],
+  ['/evidence', 'Receipts', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4']]
 
 const Icon = ({ d }) => (
   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -55,6 +57,9 @@ export default function App() {
                 <Route path="/products" element={<Products />} />
                 <Route path="/products/:id" element={<ProductDetail />} />
                 <Route path="/warranties" element={<Warranties />} />
+                <Route path="/evidence" element={<Evidence />} />
+                <Route path="/evidence/new" element={<Scan />} />
+                <Route path="/evidence/:id" element={<Review />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </motion.div>

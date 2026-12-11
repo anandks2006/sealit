@@ -167,3 +167,155 @@ def spa(request, path=""):
     r = FileResponse(open(f, "rb"), content_type="text/html")
     r["Cache-Control"] = "no-cache"
     return r
+
+
+# ---------------------------------------------------------------- evidence --
+
+def _evidence_row(e):
+    return {
+        "id": e.pk, "title": e.title or e.get_evidence_type_display(), "type": e.evidence_type,
+        "status": e.processing_status, "status_label": e.get_processing_status_display(),
+        "received": e.received_at, "files": e.attachments.count(),
+    }
+
+
+def _owned_evidence(request, pk):
+    from evidence.models import EvidenceItem
+
+    return EvidenceItem.objects.filter(pk=pk, owner=request.user).first()
+
+
+@api
+def evidence_list(request):
+    from evidence.models import EvidenceItem, ProcessingStatus
+
+    if request.method == "POST":
+        return evidence_create(request)
+    qs = EvidenceItem.objects.filter(owner=request.user).prefetch_related("attachments")
+    status = request.GET.get("status", "")
+    if status in ProcessingStatus.values:
+        qs = qs.filter(processing_status=status)
+    counts = {s: EvidenceItem.objects.filter(owner=request.user, processing_status=s).count() for s in ProcessingStatus.values}
+    return JsonResponse({"results": [_evidence_row(e) for e in qs[:100]], "counts": counts})
+
+
+def evidence_create(request):
+    from django.core.exceptions import ValidationError
+
+    from audit.services import log_action
+    from evidence.models import EvidenceType, ProcessingStatus, SourceType
+    from evidence.services import create_evidence
+    from ocr_engine.pipeline import process_evidence_item
+
+    uploads = request.FILES.getlist("files")
+    text = (request.POST.get("raw_text") or "").strip()
+    etype = request.POST.get("evidence_type", EvidenceType.PURCHASE_INVOICE)
+    if etype not in EvidenceType.values:
+        etype = EvidenceType.PURCHASE_INVOICE
+    if not uploads and not text:
+        return JsonResponse({"error": "Add a photo, a file or some pasted text."}, status=400)
+    try:
+        item = create_evidence(
+            request.user, title=request.POST.get("title", "")[:255], evidence_type=etype,
+            source_type=SourceType.MANUAL_UPLOAD, raw_text=text, uploads=uploads,
+        )
+    except ValidationError as exc:
+        return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
+    log_action(request.user, "evidence.create", item, {"source": item.source_type})
+    if item.processing_status != ProcessingStatus.DUPLICATE and not uploads:
+        process_evidence_item(item)  # pasted text needs no OCR engine
+        item.refresh_from_db()
+    return JsonResponse(_evidence_row(item), status=201)
+
+
+@api
+@require_GET
+def evidence_detail(request, pk):
+    from evidence.models import EvidenceType
+
+    e = _owned_evidence(request, pk)
+    if not e:
+        return JsonResponse({"error": "Not found"}, status=404)
+    x = e.latest_extraction()
+    data = (x.extracted_data if x else {}) or {}
+    lines = data.get("line_items") or []
+    return JsonResponse({
+        **_evidence_row(e), "duplicate_of": e.duplicate_of_id,
+        "attachments": [{"id": a.pk, "name": a.file_name, "image": a.is_image,
+                         "url": f"/evidence/{e.pk}/files/{a.pk}/?inline=1"} for a in e.attachments.all()],
+        "extracted": data, "confidence": (x.confidence_data if x else {}) or {},
+        "raw_text": (x.raw_ocr_text if x else e.raw_text) or "",
+        "error": (x.error_message if x else "") or "",
+        "first_line": str(lines[0].get("description", ""))[:200] if lines and isinstance(lines[0], dict) else "",
+        "types": [{"value": v, "label": l} for v, l in EvidenceType.choices],
+        "products": [{"id": p.pk, "name": p.name} for p in request.user.products.all()[:200]],
+        "purchases": [{"id": p.pk, "name": f"{p.retailer_name or 'Purchase'} · {p.purchase_date or 'no date'}"} for p in request.user.purchases.all()[:200]],
+    })
+
+
+@api
+@require_POST
+def evidence_process(request, pk):
+    from django.core.exceptions import ValidationError
+
+    from ocr_engine.pipeline import process_evidence_item
+    from evidence.models import ProcessingStatus
+
+    e = _owned_evidence(request, pk)
+    if not e:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if settings.SEALIT_OCR_ASYNC:
+        if e.processing_status != ProcessingStatus.RECEIVED:
+            try:
+                e.transition(ProcessingStatus.RECEIVED)
+            except ValidationError as exc:
+                return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
+        return JsonResponse({**_evidence_row(e), "queued": True})
+    process_evidence_item(e)
+    e.refresh_from_db()
+    return JsonResponse({**_evidence_row(e), "queued": False})
+
+
+@api
+@require_POST
+def evidence_review(request, pk):
+    from audit.services import log_action
+    from evidence.forms import ReviewForm
+    from evidence.models import ProcessingStatus
+    from evidence.services import accept_review
+
+    e = _owned_evidence(request, pk)
+    if not e:
+        return JsonResponse({"error": "Not found"}, status=404)
+    d = body(request)
+    if d.get("action") == "reject":
+        e.transition(ProcessingStatus.REJECTED)
+        log_action(request.user, "evidence.reject", e)
+        return JsonResponse({"ok": True, "status": e.processing_status})
+    if e.processing_status not in (ProcessingStatus.NEEDS_REVIEW, ProcessingStatus.FAILED):
+        return JsonResponse({"error": "This evidence is not waiting for review."}, status=400)
+    form = ReviewForm({k: ("" if v is None else v) for k, v in d.items()}, owner=request.user)
+    if not form.is_valid():
+        return JsonResponse({"error": "Check the highlighted fields.", "fields": {k: v[0] for k, v in form.errors.items()}}, status=400)
+    c = form.cleaned_data
+    x = e.latest_extraction()
+    extracted = (x.extracted_data if x else {}) or {}
+    reviewed = {k: c[k] for k in ("retailer", "invoice_number", "order_number", "currency", "subtotal", "tax", "discount",
+                                  "delivery_charge", "total", "serial_number")}
+    reviewed["purchase_date"] = c["purchase_date"].isoformat() if c["purchase_date"] else ""
+    reviewed["line_items"] = extracted.get("line_items", [])
+    e.evidence_type = c["evidence_type"]
+    e.save(update_fields=["evidence_type", "updated_at"])
+    if e.processing_status == ProcessingStatus.FAILED:
+        e.transition(ProcessingStatus.NEEDS_REVIEW)
+    r = accept_review(e, request.user, reviewed=reviewed, product=c["product"], purchase=c["purchase"],
+                      create_purchase=c["create_purchase"], new_product_name=c["new_product_name"].strip(),
+                      warranty_months=c["warranty_months"])
+    log_action(request.user, "evidence.accept", e, {"created_purchase": bool(r["purchase"]), "created_product": bool(r["product"])})
+    w = r.get("warranty")
+    return JsonResponse({
+        "ok": True, "status": ProcessingStatus.ACCEPTED,
+        "product_id": r["product"].pk if r.get("product") else None,
+        "warranty_end": w.end_date if w else None, "warranty": bool(w),
+        "serial_duplicate": bool(r.get("serial_duplicate")),
+    })
