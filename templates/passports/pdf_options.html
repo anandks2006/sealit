@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Export PDF{% endblock %}
+{% block content %}
+<h1>Export passport PDF</h1>
+<p class="muted">Choose exactly what appears in “{{ product.name }}”. Generated locally on this server. Unselected information — including documents — stays out.</p>
+<div class="card" style="max-width:640px">
+  <form method="post">
+    {% csrf_token %}
+    <fieldset>
+      <legend>Sections to include</legend>
+      {% for value, label in sections %}
+      <div class="checkbox-line"><input type="checkbox" name="sections" value="{{ value }}" id="sec-{{ value }}" checked><label for="sec-{{ value }}" style="margin:0">{{ label }}</label></div>
+      {% endfor %}
+    </fieldset>
+    <div class="actions">
+      <button class="btn" type="submit">Generate PDF</button>
+      <a class="btn btn-ghost" href="{% url 'passports:page' product.pk %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

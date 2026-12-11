@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Passport — {{ product.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'products:detail' product.pk %}">← {{ product.name }}</a></p>
+<h1>Product passport</h1>
+<p><span class="stamp">Sealit passport · generated {{ generated_at }}</span></p>
+<p class="muted">A consolidated view over this product’s purchase, documents, warranty, service and ownership records. Missing means “not recorded”, not “doesn’t exist”. Records entered by the user or extracted from documents are not independently verified by Sealit.</p>
+<div class="actions">
+  <a class="btn" href="{% url 'passports:pdf' product.pk %}">Export PDF…</a>
+  <a class="btn btn-ghost" href="{% url 'sharing:manage' %}?product={{ product.pk }}">Share selected sections…</a>
+</div>
+
+<div class="card">
+  <h2>Product overview</h2>
+  {% if product.image %}<p><img src="{% url 'products:photo' product.pk %}" alt="" style="max-width:320px;border-radius:8px"></p>{% endif %}
+  <dl class="kv">
+    <dt>Name</dt><dd>{{ product.name }}</dd>
+    <dt>Brand / model</dt><dd>{{ product.brand }} {{ product.model }}</dd>
+    <dt>Manufacturer</dt><dd>{{ product.manufacturer|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
+    <dt>Model number</dt><dd>{{ product.model_number|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
+    <dt>Category</dt><dd>{{ product.category.name|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
+    <dt>Status</dt><dd>{{ product.get_current_status_display }}</dd>
+  </dl>
+  {% if product.description %}<p>{{ product.description }}</p>{% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Identifiers</h2>
+    {% if identifiers %}<ul>{% for i in identifiers %}<li>{{ i.get_identifier_type_display }}: <strong>{{ i.identifier_value }}</strong></li>{% endfor %}</ul>
+    {% else %}<p class="not-recorded">None recorded</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Acquisition</h2>
+    <dl class="kv">
+      <dt>Method</dt><dd>{{ product.get_acquisition_type_display }}</dd>
+      <dt>Date</dt><dd>{{ product.acquisition_date|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
+      <dt>Current owner (as recorded)</dt><dd>{{ current_owner }}</dd>
+    </dl>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Purchase details</h2>
+  {% if purchases %}
+  {% for purchase in purchases %}
+  <p><a href="{% url 'purchases:detail' purchase.pk %}">{{ purchase.retailer_name|default:"Purchase" }}</a>
+    {% if purchase.invoice_number %}· invoice {{ purchase.invoice_number }}{% endif %}
+    {% if purchase.purchase_date %}· {{ purchase.purchase_date }}{% endif %}
+    {% if purchase.total %}· {{ purchase.currency }} {{ purchase.total }}{% endif %}</p>
+  {% endfor %}
+  {% else %}<p class="not-recorded">No purchase linked</p>{% endif %}
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Supporting documents</h2>
+    {% if evidence_links %}
+    <ul>{% for link in evidence_links %}<li><a href="{% url 'evidence:detail' link.evidence_item.pk %}">{{ link.evidence_item.get_evidence_type_display }}</a> — {{ link.evidence_item.title|default:"Evidence" }}</li>{% endfor %}</ul>
+    {% else %}<p class="not-recorded">None linked</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Warranty &amp; coverage</h2>
+    {% if warranties %}
+    <ul>{% for w in warranties %}<li>{{ w.get_coverage_type_display }} — {{ w.provider|default:"provider not recorded" }} <span class="pill">{{ w.effective_status_label }}</span> {% if w.end_date %}ends {{ w.end_date }}{% else %}<span class="not-recorded">end unknown</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="not-recorded">None recorded</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Service history</h2>
+    {% if services %}
+    <ul>{% for s in services %}<li>{{ s.service_date }} · {{ s.get_service_type_display }} — {{ s.provider }} {{ s.work_performed|truncatechars:70 }}</li>{% endfor %}</ul>
+    {% else %}<p class="not-recorded">None recorded</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Ownership history</h2>
+    {% if ownership_events %}
+    <ul>{% for e in ownership_events %}<li>{{ e.event_date }} · {{ e.get_event_type_display }} → {{ e.new_owner_description|default:"—" }} <span class="small muted">({{ e.get_confirmation_status_display }})</span></li>{% endfor %}</ul>
+    {% else %}<p class="not-recorded">None recorded</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Lifecycle events</h2>
+  {% if events %}<ul>{% for e in events %}<li>{{ e.event_date }} · {{ e.get_event_type_display }} — {{ e.description }}</li>{% endfor %}</ul>
+  {% else %}<p class="not-recorded">None recorded</p>{% endif %}
+</div>
+<p class="small muted">Passport generated {{ generated_at }} from the owner’s Sealit records.</p>
+{% endblock %}

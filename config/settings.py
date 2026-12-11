@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "warranties",
     "servicing",
     "ownership",
+    "passports",
     "audit",
 ]
 
