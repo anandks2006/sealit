@@ -36,6 +36,23 @@ class EvidenceServiceTests(TestCase):
         self.assertEqual(second.processing_status, "DUPLICATE")
         self.assertEqual(second.duplicate_of, first)
 
+    def test_duplicate_pasted_text_detected_via_indexed_hash(self):
+        first = create_evidence(self.user, title="a", raw_text=RECEIPT)
+        second = create_evidence(self.user, title="b", raw_text=RECEIPT)
+        other = create_evidence(self.other, title="c", raw_text=RECEIPT)
+        self.assertEqual(first.text_hash, second.text_hash)
+        self.assertEqual(second.processing_status, "DUPLICATE")
+        self.assertEqual(second.duplicate_of, first)
+        self.assertEqual(other.processing_status, "RECEIVED")
+
+    def test_two_workers_cannot_both_claim_the_same_item(self):
+        """Regression: transition() was read-check-write, so two stale copies could both win RECEIVED->PROCESSING."""
+        item = create_evidence(self.user, raw_text=RECEIPT)
+        worker_a, worker_b = EvidenceItem.objects.get(pk=item.pk), EvidenceItem.objects.get(pk=item.pk)
+        worker_a.transition("PROCESSING")
+        with self.assertRaises(ValidationError):
+            worker_b.transition("PROCESSING")
+
     def test_duplicate_is_per_user_not_global(self):
         upload = lambda: SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain")  # noqa: E731
         create_evidence(self.user, uploads=[upload()])
@@ -232,3 +249,66 @@ class EvidenceQueueWorkerTests(TestCase):
         item.refresh_from_db()
         self.assertIn("Reclaimed 1 stale", out.getvalue())
         self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+
+
+class AsyncOcrModeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.client.force_login(self.user)
+
+    def test_upload_is_queued_not_processed_inline_then_worker_drains_it(self):
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        with override_settings(SEALIT_OCR_ASYNC=True):
+            response = self.client.post(reverse("evidence:create"), {
+                "title": "r", "evidence_type": "OTHER", "source_type": "MANUAL_UPLOAD",
+                "files": SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain"),
+            })
+            self.assertEqual(response.status_code, 302, response.content.decode()[-1500:])
+            item = EvidenceItem.objects.get()
+            self.assertEqual(item.processing_status, "RECEIVED")  # not blocked on OCR in the request
+            self.assertContains(self.client.get(reverse("evidence:detail", args=[item.pk])), 'http-equiv="refresh"')
+
+            call_command("process_evidence_queue", "--once")
+            item.refresh_from_db()
+            self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+
+            # retry in async mode re-queues instead of running inline
+            self.client.post(reverse("evidence:process", args=[item.pk]))
+            item.refresh_from_db()
+            self.assertEqual(item.processing_status, "RECEIVED")
+
+
+class OneConfirmCaptureTests(TestCase):
+    def test_receipt_becomes_purchase_product_and_warranty_in_one_review(self):
+        from datetime import date
+
+        from warranties.models import Warranty
+
+        from .services import add_months
+
+        self.assertEqual(add_months(date(2026, 1, 31), 1), date(2026, 2, 28))
+        self.assertEqual(add_months(date(2026, 12, 15), 24), date(2028, 12, 15))
+
+        user = User.objects.create_user(email="cap@example.com", password="x" * 12)
+        self.client.force_login(user)
+        text = RECEIPT + "Includes 2 year warranty\n"
+        self.client.post(reverse("evidence:create"), {
+            "title": "t", "evidence_type": "PURCHASE_INVOICE", "source_type": "SMS_PASTE", "raw_text": text})
+        item = EvidenceItem.objects.get()
+        page = self.client.get(reverse("evidence:review", args=[item.pk]))
+        form = page.context["form"]
+        self.assertEqual(form.initial["warranty_months"], 24)
+        self.assertTrue(form.initial["create_purchase"])
+        self.assertEqual(form.initial["new_product_name"], "USB Drive")
+
+        response = self.client.post(reverse("evidence:review", args=[item.pk]), {
+            "action": "accept", "evidence_type": "PURCHASE_INVOICE", "retailer": "TechWorld",
+            "purchase_date": "2026-12-01", "currency": "USD", "total": "250.00",
+            "warranty_months": "24", "create_purchase": "on", "new_product_name": "USB Drive"})
+        self.assertEqual(response.status_code, 302)
+        warranty = Warranty.objects.get(product__owner=user)
+        self.assertEqual((warranty.start_date, warranty.end_date), (date(2026, 12, 1), date(2028, 12, 1)))
+        self.assertEqual(warranty.computed_status(date(2027, 1, 1)), "ACTIVE")
+        self.assertTrue(warranty.evidence_links.exists())

@@ -2,10 +2,12 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from audit.services import log_action
@@ -133,10 +135,30 @@ def _shared_context(share_like, link_token=None, share_pk=None):
     return context
 
 
+def _shareable_attachment(share_like, attachment_pk):
+    """Re-verify at serve time: the file must still belong to the sharer and still be tied to the product."""
+    return get_object_or_404(
+        EvidenceAttachment.objects.distinct(),
+        pk=attachment_pk,
+        evidence_item__owner=share_like.owner,
+        evidence_item__associations__product=share_like.product,
+    )
+
+
 def _denied(request):
     return render(request, "sharing/denied.html", status=404)
 
 
+PASSWORD_ATTEMPT_LIMIT = 5
+PASSWORD_ATTEMPT_WINDOW = 15 * 60
+
+
+def _attempt_key(request, link):
+    ip = request.META.get("REMOTE_ADDR", "")
+    return f"share-pw:{link.pk}:{ip}"
+
+
+@never_cache
 def public_link(request, token):
     link = resolve_link(token)
     if link is None or not link.is_accessible:
@@ -144,18 +166,26 @@ def public_link(request, token):
     session_key = f"share_verified_{link.pk}"
     if link.password_hash and not request.session.get(session_key):
         if request.method == "POST":
+            key = _attempt_key(request, link)
+            if cache.get(key, 0) >= PASSWORD_ATTEMPT_LIMIT:
+                return render(request, "sharing/password.html",
+                              {"token": token, "error": "Too many attempts. Try again in 15 minutes."}, status=429)
             if link.check_password(request.POST.get("password", "")):
                 request.session[session_key] = True
+                cache.delete(key)
             else:
+                cache.add(key, 0, PASSWORD_ATTEMPT_WINDOW)
+                cache.incr(key)
                 return render(request, "sharing/password.html", {"token": token, "error": "Incorrect password."})
         else:
             return render(request, "sharing/password.html", {"token": token})
-    link.view_count += 1
-    link.save(update_fields=["view_count"])
+    if not link.register_view():
+        return _denied(request)
     log_action(link.owner, "sharing.link_view", link)
     return render(request, "sharing/public_passport.html", _shared_context(link, link_token=token))
 
 
+@never_cache
 def public_link_file(request, token, attachment_pk):
     link = resolve_link(token)
     if link is None or not link.is_accessible:
@@ -164,7 +194,7 @@ def public_link_file(request, token, attachment_pk):
         raise Http404("Not available.")
     if "documents" not in (link.permissions or []) or int(attachment_pk) not in (link.document_ids or []):
         raise Http404("Not available.")
-    attachment = get_object_or_404(EvidenceAttachment, pk=attachment_pk)
+    attachment = _shareable_attachment(link, attachment_pk)
     return FileResponse(attachment.original_file.open("rb"), as_attachment=True, filename=attachment.file_name)
 
 
@@ -194,7 +224,7 @@ def recipient_file(request, pk, attachment_pk):
     share = get_object_or_404(PassportShare, pk=pk, recipient_user=request.user)
     if not share.is_active or "documents" not in (share.permissions or []) or int(attachment_pk) not in (share.document_ids or []):
         raise Http404("Not available.")
-    attachment = get_object_or_404(EvidenceAttachment, pk=attachment_pk)
+    attachment = _shareable_attachment(share, attachment_pk)
     return FileResponse(attachment.original_file.open("rb"), as_attachment=True, filename=attachment.file_name)
 
 

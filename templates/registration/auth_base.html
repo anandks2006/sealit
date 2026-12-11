@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="auth">
+  <aside class="auth-aside">
+    <a class="brand" href="{% url 'accounts:login' %}"><svg class="icon icon-seal" aria-hidden="true" style="color:var(--primary);--seal-ring:var(--nav-bg)"><use href="#i-seal"/></svg><span><span class="brand-name">Sealit</span><span class="brand-sub">Your products, on record</span></span></a>
+    <div>
+      <h2 class="serif">Know what you own, what’s covered, and where the proof is.</h2>
+      <ul class="auth-points">
+        <li><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg><span><strong>Receipt in, warranty out.</strong> Scan once; the product, purchase and coverage dates are saved together.</span></li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span><strong>Told before it ends.</strong> A reminder before coverage runs out, and a claim kit when something breaks.</span></li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><span><strong>Yours alone.</strong> Documents stay on this server. Reading happens locally — no outside AI or cloud.</span></li>
+      </ul>
+    </div>
+    <p class="small" style="margin:0;color:var(--nav-muted)">Records are what you entered or confirmed. Sealit doesn’t verify them with manufacturers.</p>
+  </aside>
+  <main class="auth-main" id="main">
+    <div class="auth-card">
+      {% for message in messages %}<div class="msg msg-{{ message.tags|default:'info' }}" role="status">{{ message }}</div>{% endfor %}
+      {% block auth_content %}{% endblock %}
+    </div>
+  </main>
+</div>
+{% endblock %}

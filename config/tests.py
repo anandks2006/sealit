@@ -18,6 +18,10 @@ class DatabaseUrlTests(SimpleTestCase):
         self.assertEqual(db["ENGINE"], "django.db.backends.sqlite3")
         self.assertEqual(db["NAME"], "db.sqlite3")
 
+    def test_sqlite_absolute_url_keeps_leading_slash(self):
+        """Regression: sqlite:////app/data/db.sqlite3 used to become the relative 'app/data/db.sqlite3'."""
+        self.assertEqual(_database_from_url("sqlite:////app/data/db.sqlite3")["NAME"], "/app/data/db.sqlite3")
+
     def test_unknown_scheme_rejected(self):
         with self.assertRaises(ValueError):
             _database_from_url("oracle://example/db")
@@ -34,8 +38,27 @@ class HealthAndPwaTests(TestCase):
         response = Client().get("/sw.js")
         self.assertEqual(response.status_code, 200)
         body = b"".join(response.streaming_content).decode("utf-8", errors="replace")
-        self.assertIn("sealit-v1", body)
+        self.assertIn("sealit-v3", body)
 
     def test_login_page_links_manifest(self):
         response = Client().get("/accounts/login/")
         self.assertContains(response, 'rel="manifest"')
+
+
+class TemplateStructureTests(TestCase):
+    def test_divs_balanced_in_page_templates(self):
+        """An extra </div> closes the app shell early and breaks layout (content falls out of <main>)."""
+        import re
+        from pathlib import Path
+
+        from django.conf import settings
+
+        root = Path(settings.BASE_DIR) / "templates"
+        for path in root.rglob("*.html"):
+            if path.name == "base.html":  # branches on auth state; balanced per branch, not in total
+                continue
+            text = re.sub(r"<!--.*?-->", "", path.read_text(), flags=re.S)
+            for tag in ("div", "details"):
+                self.assertEqual(
+                    len(re.findall(rf"<{tag}\b", text)), len(re.findall(rf"</{tag}>", text)), f"unbalanced <{tag}> in {path.name}"
+                )

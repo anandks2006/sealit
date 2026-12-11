@@ -13,17 +13,20 @@
       <div><label for="id_model">Model</label>{{ form.model }}</div>
     </div>
     <div class="form-row">
-      <div><label for="id_manufacturer">Manufacturer</label>{{ form.manufacturer }}</div>
-      <div><label for="id_model_number">Model number</label>{{ form.model_number }}</div>
-    </div>
-    <div class="form-row">
       <div><label for="id_category">Category</label>{{ form.category }}{{ form.category.errors }}</div>
       <div><label for="id_acquisition_type">How did you get it?</label>{{ form.acquisition_type }}</div>
     </div>
-    <label for="id_acquisition_date">Acquisition date</label>{{ form.acquisition_date }}
-    <label for="id_description">Description / notes</label>{{ form.description }}
-    <label for="id_image">Photograph (optional)</label>{{ form.image }}
-    <div class="actions">
+    <details class="add" {% if form.errors %}open{% endif %}>
+      <summary>More detail (optional)</summary>
+      <div class="form-row">
+        <div><label for="id_manufacturer">Manufacturer</label>{{ form.manufacturer }}</div>
+        <div><label for="id_model_number">Model number</label>{{ form.model_number }}</div>
+      </div>
+      <label for="id_acquisition_date">Acquisition date</label>{{ form.acquisition_date }}
+      <label for="id_description">Description / notes</label>{{ form.description }}
+      <label for="id_image">Photograph</label>{{ form.image }}
+    </details>
+    <div class="actions sticky-actions">
       <button class="btn" type="submit">Save product</button>
       <a class="btn btn-ghost" href="{% url 'products:list' %}">Cancel</a>
     </div>

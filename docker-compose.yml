@@ -1,33 +1,63 @@
+# Production-shaped stack: web + OCR worker + reminder scheduler on PostgreSQL.
+#   1. cp .env.example .env   and fill DJANGO_SECRET_KEY, POSTGRES_PASSWORD, SEALIT_TOKEN_KEY,
+#      DJANGO_ALLOWED_HOSTS (your domain) and DJANGO_CSRF_TRUSTED_ORIGINS (https://your.domain)
+#   2. docker compose up -d --build
+#   3. Put a TLS-terminating proxy (Caddy/nginx) in front of :8000 and set DJANGO_BEHIND_PROXY=1.
+# To try it over plain http://localhost first, also set DJANGO_SESSION_SECURE=0 and DJANGO_CSRF_SECURE=0.
+x-app: &app
+  build: .
+  env_file: .env
+  environment: &app-env
+    DATABASE_URL: postgresql://sealit:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/sealit
+    DJANGO_DEBUG: "0"
+    SEALIT_OCR_ASYNC: "1"      # web only queues; the worker does OCR
+    SEALIT_OCR_ENGINE: auto    # PaddleOCR if installed in the image, else Tesseract
+  volumes:
+    - sealit-private:/app/private_media
+  restart: unless-stopped
+
 services:
-  web:
-    build: .
-    # Secrets come from .env (never commit it). SEALIT_TOKEN_KEY is required
-    # in production (Fernet key). Google app credentials are set in the UI
-    # by a staff user (encrypted in DB) — no Google vars needed here.
-    env_file: .env
+  db:
+    image: postgres:16-alpine
     environment:
-      # SQLite on the persistent volume by default; swap for PostgreSQL:
-      # DATABASE_URL=postgresql://sealit:secret@db:5432/sealit
-      DATABASE_URL: ${DATABASE_URL:-sqlite:////app/data/db.sqlite3}
-      DJANGO_DEBUG: "0"
-      DJANGO_ALLOWED_HOSTS: "*"
+      POSTGRES_USER: sealit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: sealit
+    volumes:
+      - sealit-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sealit -d sealit"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    <<: *app
     ports:
       - "8000:8000"
-    volumes:
-      - sealit-data:/app/data
-      - sealit-private:/app/private_media
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=3).status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
 
-  # Optional PostgreSQL (uncomment DATABASE_URL above to use):
-  # db:
-  #   image: postgres:16-alpine
-  #   environment:
-  #     POSTGRES_USER: sealit
-  #     POSTGRES_PASSWORD: change-me
-  #     POSTGRES_DB: sealit
-  #   volumes:
-  #     - sealit-pg:/var/lib/postgresql/data
+  worker:
+    <<: *app
+    command: python manage.py process_evidence_queue --watch --interval 5
+    depends_on:
+      web: {condition: service_healthy}   # web runs the migrations first
+
+  scheduler:
+    <<: *app
+    # Daily warranty / review reminders (idempotent, safe to re-run).
+    command: sh -c "while true; do python manage.py generate_reminders; sleep 86400; done"
+    depends_on:
+      web: {condition: service_healthy}
 
 volumes:
-  sealit-data:
   sealit-private:
-  # sealit-pg:
+  sealit-pg:

@@ -2,24 +2,32 @@
 
 **Personal Product Ownership and Lifecycle Management** — a self-hosted Django web app giving every physical product a persistent, portable digital passport: purchase, invoice evidence, warranty, repairs and ownership history in one user-controlled registry. Receipts are processed **locally** with OpenCV + PaddleOCR (Tesseract fallback) and deterministic extraction rules; a human reviews and confirms everything before it is saved. No paid cloud or AI services.
 
-## Quick start (Windows / PowerShell)
+## Deploy (Docker — recommended)
 
-```powershell
-cd Sealit
-py -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py runserver
+```bash
+cp .env.example .env     # fill DJANGO_SECRET_KEY, POSTGRES_PASSWORD, SEALIT_TOKEN_KEY,
+                         # DJANGO_ALLOWED_HOSTS=your.domain, DJANGO_CSRF_TRUSTED_ORIGINS=https://your.domain
+docker compose up -d --build
 ```
 
-Open http://127.0.0.1:8000/ → create an account → add a product or upload a receipt in the Evidence Inbox.
+Starts PostgreSQL, the web app (gunicorn + WhiteNoise), an **OCR worker** (receipts are queued and processed in the background, so uploads never block) and a daily **reminder scheduler**. Put a TLS proxy (Caddy/nginx) in front of port 8000 and set `DJANGO_BEHIND_PROXY=1`. The app refuses to start in production without `DJANGO_SECRET_KEY`. Health probe: `/health/`.
+
+## Local development
+
+```bash
+python -m venv .venv && source .venv/bin/activate    # Windows: py -m venv .venv ; .venv\Scripts\activate
+pip install -r requirements.txt
+echo "DJANGO_DEBUG=1" > .env                         # dev mode: debug, built-in dev key, any host
+python manage.py migrate && python manage.py runserver
+```
+
+Open http://127.0.0.1:8000/ → create an account → add a product or upload a receipt in the Evidence Inbox. In dev, OCR runs when you press "Run OCR"; set `SEALIT_OCR_ASYNC=1` and run `python manage.py process_evidence_queue --watch` to mimic production.
 
 - Initial categories are seeded by migration.
-- Optional primary OCR engine: `pip install -r requirements-ocr.txt` (large; app works without it, extraction from pasted text/PDF text layers always works).
-- Optional Gmail: `pip install -r requirements-gmail.txt`, then set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — see `docs/GMAIL_INTEGRATION.md`.
-- Reminders: schedule `python manage.py generate_reminders` (cron / Task Scheduler).
-- Production: set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, secure-cookie env flags, and a stable `SEALIT_TOKEN_KEY` (see `docs/SECURITY.md`).
+- Optional primary OCR engine: `pip install -r requirements-ocr.txt` (large; Tesseract is used otherwise; text/PDF-text extraction always works).
+- Optional Gmail: `pip install -r requirements-gmail.txt` — see `docs/GMAIL_INTEGRATION.md`.
+- Reminders outside Docker: schedule `python manage.py generate_reminders` daily.
+- Security checklist: `docs/SECURITY.md`; run `python manage.py check --deploy` against your production env.
 
 ## Tests
 
@@ -34,3 +42,11 @@ python manage.py test
 ## Stack
 
 Python 3.13 · Django 5.2 (modular monolith, server-rendered templates) · SQLite (PostgreSQL-ready ORM) · OpenCV · PaddleOCR/Tesseract adapters · ReportLab PDFs · cryptography (Fernet) · Gmail API (optional).
+
+## React app (`/app/`)
+
+A React + Vite SPA (no SSR) lives in `web/` and talks to the small JSON API in `api/`
+(session auth + CSRF, same origin). The build is committed to `static/app/`, so deploys need no Node.
+To change it: `cd web && npm install && npm run build` (or `npm run dev`, which proxies `/api`).
+Currently covers sign-in, Today, Products (list, search, quick add, detail) and Warranties;
+other screens remain in the classic server-rendered UI.

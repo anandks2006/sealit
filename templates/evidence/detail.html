@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ item.title|default:"Evidence" }}{% endblock %}
+{% block head %}{% if item.processing_status == "RECEIVED" or item.processing_status == "PROCESSING" %}{% if queued_async %}<meta http-equiv="refresh" content="5">{% endif %}{% endif %}{% endblock %}
 {% block content %}
 <p class="small"><a href="{% url 'evidence:list' %}">← Evidence Inbox</a></p>
 <h1>{{ item.title|default:"Evidence" }}</h1>
@@ -20,9 +21,9 @@
   <a class="btn btn-ghost" href="{% url 'evidence:delete' item.pk %}">Delete evidence…</a>
 </div>
 
-<div class="grid-2">
-  <div class="card">
-    <h2>Original content</h2>
+<details class="fold" open>
+  <summary>Original content<span class="count">{{ attachments|length }}</span></summary>
+  <div class="fold-body">
     {% for attachment in attachments %}
       <p>
         <strong>{{ attachment.file_name }}</strong> <span class="muted small">({{ attachment.file_size }} bytes · SHA-256 {{ attachment.checksum|slice:":12" }}… · malware scan: {{ attachment.scan_status }})</span><br>
@@ -35,10 +36,11 @@
     {% endfor %}
     {% if item.raw_text %}<h3>Pasted / imported text</h3><pre class="raw">{{ item.raw_text }}</pre>{% endif %}
   </div>
+</details>
 
-  <div>
-    <div class="card">
-      <h2>Process locally</h2>
+<details class="fold" {% if item.processing_status == "RECEIVED" or item.processing_status == "FAILED" or item.processing_status == "PROCESSING" %}open{% endif %}>
+  <summary>Process locally<span class="count">{{ item.get_processing_status_display }}</span></summary>
+  <div class="fold-body">
       <p class="small muted">OpenCV preprocessing + PaddleOCR (or Tesseract), then deterministic field extraction. Nothing leaves this server. OCR output is only a suggestion — you confirm what’s saved.</p>
       <form method="post" action="{% url 'evidence:process' item.pk %}">
         {% csrf_token %}
@@ -61,10 +63,12 @@
       </div>
       {% endif %}
       {% endif %}
-    </div>
+  </div>
+</details>
 
-    <div class="card">
-      <h2>Latest extraction</h2>
+<details class="fold">
+  <summary>Latest extraction<span class="count">{% if extraction %}{{ extraction.get_extraction_status_display }}{% else %}None{% endif %}</span></summary>
+  <div class="fold-body">
       {% if extraction %}
         <dl class="kv">
           <dt>Engine</dt><dd>{{ extraction.extraction_engine }}{% if extraction.engine_version %} {{ extraction.engine_version }}{% endif %}</dd>
@@ -79,12 +83,12 @@
       {% else %}
         <p class="muted">Not processed yet.</p>
       {% endif %}
-    </div>
   </div>
-</div>
+</details>
 
-<div class="card">
-  <h2>Classify</h2>
+<details class="fold">
+  <summary>Classify<span class="count">{{ item.get_evidence_type_display }}</span></summary>
+  <div class="fold-body">
   <form method="post" action="{% url 'evidence:classify' item.pk %}" class="searchbar">
     {% csrf_token %}
     <select name="evidence_type" aria-label="Evidence type">
@@ -92,10 +96,12 @@
     </select>
     <button class="btn btn-ghost" type="submit">Save classification</button>
   </form>
-</div>
+  </div>
+</details>
 
-<div class="card">
-  <h2>Linked records</h2>
+<details class="fold" {% if associations %}open{% endif %}>
+  <summary>Linked records<span class="count">{{ associations|length }}</span></summary>
+  <div class="fold-body">
   {% if associations %}
   <ul>
     {% for link in associations %}
@@ -113,7 +119,7 @@
 
   <form method="post" action="{% url 'evidence:associate' item.pk %}">
     {% csrf_token %}
-    <h3>Link to a record</h3>
+    <h3 class="sr-only">Link to a record</h3>
     <div class="form-row">
       <div>
         <label for="target_type">Record kind</label>
@@ -136,14 +142,17 @@
     </select>
     <div class="actions"><button class="btn" type="submit">Link evidence</button></div>
   </form>
-</div>
+  </div>
+</details>
 
 {% if extractions|length > 1 %}
-<div class="card">
-  <h2>Earlier processing attempts</h2>
-  <ul>
+<details class="fold">
+  <summary>Earlier processing attempts<span class="count">{{ extractions|length }}</span></summary>
+  <div class="fold-body">
+  <ul class="plain">
   {% for ex in extractions %}<li>{{ ex.created_at|date:"Y-m-d H:i" }} · {{ ex.extraction_engine }} · {{ ex.get_extraction_status_display }}{% if ex.error_message %} — {{ ex.error_message|truncatechars:90 }}{% endif %}</li>{% endfor %}
   </ul>
-</div>
+  </div>
+</details>
 {% endif %}
 {% endblock %}

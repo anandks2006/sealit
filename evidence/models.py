@@ -45,8 +45,8 @@ ALLOWED_TRANSITIONS = {
     ProcessingStatus.RECEIVED: {ProcessingStatus.PROCESSING, ProcessingStatus.DUPLICATE, ProcessingStatus.REJECTED},
     # PROCESSING -> RECEIVED exists solely for stale-job reclaim by the worker.
     ProcessingStatus.PROCESSING: {ProcessingStatus.NEEDS_REVIEW, ProcessingStatus.FAILED, ProcessingStatus.DUPLICATE, ProcessingStatus.RECEIVED},
-    ProcessingStatus.NEEDS_REVIEW: {ProcessingStatus.ACCEPTED, ProcessingStatus.REJECTED, ProcessingStatus.PROCESSING},
-    ProcessingStatus.FAILED: {ProcessingStatus.PROCESSING, ProcessingStatus.REJECTED, ProcessingStatus.NEEDS_REVIEW},
+    ProcessingStatus.NEEDS_REVIEW: {ProcessingStatus.ACCEPTED, ProcessingStatus.REJECTED, ProcessingStatus.PROCESSING, ProcessingStatus.RECEIVED},
+    ProcessingStatus.FAILED: {ProcessingStatus.PROCESSING, ProcessingStatus.REJECTED, ProcessingStatus.NEEDS_REVIEW, ProcessingStatus.RECEIVED},
     ProcessingStatus.ACCEPTED: {ProcessingStatus.REJECTED},
     ProcessingStatus.REJECTED: {ProcessingStatus.PROCESSING},
     ProcessingStatus.DUPLICATE: set(),
@@ -62,6 +62,8 @@ class EvidenceItem(models.Model):
     evidence_type = models.CharField(max_length=32, choices=EvidenceType.choices, default=EvidenceType.OTHER, db_index=True)
     title = models.CharField(max_length=255, blank=True)
     raw_text = models.TextField(blank=True)
+    # SHA-256 of raw_text (maintained in save()) so duplicate detection is an indexed lookup.
+    text_hash = models.CharField(max_length=64, blank=True, db_index=True, editable=False)
     processing_status = models.CharField(
         max_length=16, choices=ProcessingStatus.choices, default=ProcessingStatus.RECEIVED, db_index=True
     )
@@ -79,6 +81,17 @@ class EvidenceItem(models.Model):
     def __str__(self):
         return self.title or f"Evidence #{self.pk}"
 
+    def save(self, *args, **kwargs):
+        import hashlib
+
+        self.text_hash = (
+            hashlib.sha256(self.raw_text.encode("utf-8")).hexdigest() if (self.raw_text or "").strip() else ""
+        )
+        fields = kwargs.get("update_fields")
+        if fields is not None and "raw_text" in fields:
+            kwargs["update_fields"] = {*fields, "text_hash"}
+        super().save(*args, **kwargs)
+
     def can_transition_to(self, target):
         return target in ALLOWED_TRANSITIONS.get(self.processing_status, set())
 
@@ -90,8 +103,17 @@ class EvidenceItem(models.Model):
             raise ValidationError(
                 f"Evidence cannot move from {self.processing_status} to {target}."
             )
+        # Compare-and-swap: only succeeds if nobody moved the item since we
+        # read it, so two workers can never both claim the same RECEIVED item.
+        now = timezone.now()
+        won = EvidenceItem.objects.filter(pk=self.pk, processing_status=self.processing_status).update(
+            processing_status=target, updated_at=now
+        )
+        if not won:
+            self.refresh_from_db(fields=["processing_status"])
+            raise ValidationError("This evidence was changed by someone else. Reload and try again.")
         self.processing_status = target
-        self.save(update_fields=["processing_status", "updated_at"])
+        self.updated_at = now
 
     def latest_extraction(self):
         return self.extractions.order_by("-created_at", "-id").first()

@@ -2,12 +2,14 @@
 {% block title %}Warranty{% endblock %}
 {% block content %}
 <p class="small"><a href="{% url 'warranties:list' %}">← Warranty centre</a> · <a href="{% url 'products:detail' warranty.product.pk %}">{{ warranty.product.name }}</a></p>
-<h1>{{ warranty.get_coverage_type_display }}</h1>
-<p class="muted">{{ warranty.provider|default:"Provider not recorded" }}
-  <span class="pill {% if warranty.effective_status == 'ACTIVE' %}pill-active{% elif warranty.effective_status == 'EXPIRING_SOON' %}pill-warn{% elif warranty.effective_status == 'EXPIRED' %}pill-bad{% endif %}">{{ warranty.effective_status_label }}</span>
-  {% if remaining_days is not None %}<span class="small">· {{ remaining_days }} day(s) remaining</span>{% endif %}
-</p>
+<div class="page-head">
+  <div><h1>{{ warranty.get_coverage_type_display }}</h1>
+    <p class="muted">{{ warranty.provider|default:"Provider not recorded" }} · {{ warranty.product.name }}</p></div>
+  {% include "partials/status_pill.html" with s=warranty.effective_status label=warranty.effective_status_label %}
+</div>
+<div class="card">{% include "partials/coverage.html" with w=warranty large=True %}</div>
 <div class="actions">
+  <a class="btn" href="{% url 'products:claim_kit' warranty.product.pk %}">Claim kit</a>
   <a class="btn btn-ghost" href="{% url 'warranties:edit' warranty.pk %}">Edit warranty</a>
   <a class="btn btn-ghost" href="{% url 'warranties:claim_create' warranty.pk %}">Record a claim</a>
 </div>
@@ -33,7 +35,7 @@
     {% if claims %}
     <ul>
       {% for claim in claims %}
-      <li><strong>{{ claim.claim_reference|default:"Claim"|default:"Claim" }}</strong> · {{ claim.submitted_at|date:"Y-m-d" }} · <span class="pill">{{ claim.get_status_display }}</span>
+      <li><strong>{{ claim.claim_reference|default:"Claim"|default:"Claim" }}</strong> · {{ claim.submitted_at|date:"Y-m-d" }} · {% include "partials/status_pill.html" with s="NONE" label=claim.get_status_display %}
         <a href="{% url 'warranties:claim_edit' warranty.pk claim.pk %}">Edit</a>
         {% if claim.description %}<br><span class="small">{{ claim.description }}</span>{% endif %}
         {% if claim.resolution %}<br><span class="small muted">Resolution: {{ claim.resolution }}</span>{% endif %}

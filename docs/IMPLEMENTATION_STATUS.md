@@ -46,9 +46,35 @@ Last updated: 2026-12-11 · PRD v1.0 · Phases 0–9 implemented in this reposit
 - Production deployment settings (secret keys, secure cookies, PostgreSQL provisioning if desired) per SECURITY.md.
 - Benchmarking against the actual SROIE/CORD corpora (data + licences supplied by the evaluator; the harness is implemented and verified).
 
+### Hardening pass (2026-12-11, after external code review)
+Defects found by review and fixed, each with a regression test (`python manage.py test` → 133 tests):
+- **File upload form was broken** — Django 5.2 multi-file widget returned a list a plain `FileField` cannot clean, so every file upload failed validation (only pasted-text flows were tested). Now a proper `MultipleFileField`.
+- **Docker/SQLite path** — `sqlite:////abs/path` was parsed as a relative path.
+- **Warranty status** stored column went stale after the end date; replaced by `cancelled` flag + always-derived status (migration `warranties/0002`, data-preserving). Claims prefetched (no N+1).
+- **Share links**: view counter was read-modify-write (could exceed `max_views`) → atomic conditional UPDATE; password guessing rate-limited (5 / 15 min per link+IP, per-process cache); files re-verified at serve time; `never_cache`.
+- **Ownership transfer** hides the seller's financials from the buyer (purchase links, service costs, invoice/receipt evidence detached; warranties, identifiers, service history, ownership timeline travel; the seller's own purchase records are untouched) and now revokes the previous owner's share links/shares; acceptance claimed atomically.
+- **Evidence state transitions** are compare-and-swap (two workers could both claim one item); text-duplicate detection uses an indexed `text_hash` (migration `evidence/0004`, backfilled).
+- **Dashboard** "missing information" count covered only the first 50 products; now SQL-filtered.
+- **Settings fail closed**: DEBUG off by default, no insecure default secret key, `ALLOWED_HOSTS` defaults to localhost, secure cookies on when not DEBUG, proxy/HSTS/CSRF-origin env support.
+- **Async OCR** (`SEALIT_OCR_ASYNC`) with a worker service; compose stack is now Postgres + web + worker + scheduler; Tesseract installed in the image.
+- Not verified in this pass: the Docker images were **not built** (no Docker daemon in the review environment); the compose file is unexecuted. Rate limiting uses a per-process cache (effective limit scales with gunicorn workers).
+
+### Product pass (2026-12-11): making it worth using
+- **One-confirm capture**: receipt → review screen pre-filled with purchase, a product named from the first line item, and the warranty length read from the text ("2 year warranty", "Warranty: 12 months"); one confirm creates purchase + product + warranty (end date calendar-computed) and links the receipt to all three.
+- **Today dashboard**: scan/upload call-to-action and a "Needs your attention" list (warranties ending soon, receipts to review, transfers offered to you, products with no warranty) ahead of the statistics.
+- **Claim kit** (`/products/<id>/claim-kit/`): coverage, reference, claim contact, serial, purchase date, service history, downloadable documents and a copy-ready support message.
+- **Transfers carry documents**: non-financial documents are copied to the buyer as files they own (seller's originals untouched); financial evidence/costs/purchase links stay with the seller.
+- UI redesign done for shell, dashboard, products, warranties, evidence list, auth, passport, claim kit (static/css/app.css, partials/icons.html). Not restyled: evidence detail/create/camera, purchases, service, ownership, sharing manage, settings, Gmail, password reset, forms (global CSS only). Warranty length extraction is regex-only and untested on real receipts.
+
 ### Known defects
 None known from the test suite. Defects found during development (multiple-upload widget, migration-serializable upload callables, seed-migration slugs, deskew dtype, extension spoofing detection) were fixed and are regression-tested.
 
 ### Outstanding risks
 - PaddleOCR install size / first-run model download on the deployment machine (mitigated by adapter degradation, D4).
 - Gmail production use needs Google verification review timelines (operator task, GMAIL_INTEGRATION.md).
+
+## UI v2 (PWA-ready)
+- Dashboard hero with coverage ring, coverage runway timeline (warranties), avatar thumbs, whole-card tap targets, entrance motion + cross-document view transitions (reduced-motion safe), Ctrl/Cmd+K and `/` command palette (native `<dialog>`), toasts, submit double-click guard.
+- PWA: `viewport-fit=cover`, safe-area insets (topbar, floating tab bar, sheets, toasts), standalone-mode rules, glass tab bar, no CDN assets.
+- Verified (Playwright, Chromium only): 39 routes x 15 contexts (320/360/390/430 phones, 844x390 landscape, 768, 1024, 1280, 1440, 1920, 2560, 150% text, dark, 200% zoom) show no horizontal scroll or off-screen elements and no JS errors; axe-core clean (light/dark, reduced motion) on 8 key pages; palette/toast behaviour checked on desktop and phone viewports.
+- Not verified: Safari/iOS and Firefox rendering, a real installed PWA on a device, screen readers, the 2560px layout beyond overflow checks.

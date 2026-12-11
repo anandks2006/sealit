@@ -4,8 +4,9 @@
 <h1>Settings</h1>
 <p class="muted">Profile · security · Gmail · notifications · your data</p>
 
-<div class="card">
-  <h2>Profile</h2>
+<details class="fold" open>
+  <summary>Profile &amp; reminders</summary>
+  <div class="fold-body">
   <form method="post" enctype="multipart/form-data">
     {% csrf_token %}
     {{ form.non_field_errors }}
@@ -27,11 +28,12 @@
     <dt>Account created</dt><dd>{{ user.created_at|date:"Y-m-d" }}</dd>
     {% if user.profile_photo %}<dt>Photograph</dt><dd><img src="{% url 'accounts:avatar' %}" alt="Your profile photograph" style="max-width:120px;border-radius:8px"></dd>{% endif %}
   </dl>
-</div>
+  </div>
+</details>
 
-<div class="grid-2">
-  <div class="card">
-    <h2>Security</h2>
+<details class="fold" {% if request.GET.open == "security" %}open{% endif %}>
+  <summary>Security</summary>
+  <div class="fold-body">
     {% if user.has_usable_password %}
     <p><a class="btn btn-ghost" href="{% url 'accounts:password_change' %}">Change password</a></p>
     {% else %}
@@ -40,8 +42,11 @@
     {% endif %}
     <p class="small muted">Passwords are hashed by Django. Share links and Gmail tokens are stored hashed/encrypted, never in plain text.</p>
   </div>
-  <div class="card">
-    <h2>Gmail</h2>
+</details>
+
+<details class="fold">
+  <summary>Gmail<span class="count">{% if user.gmail_connection and user.gmail_connection.status == "CONNECTED" %}Connected{% else %}Off{% endif %}</span></summary>
+  <div class="fold-body">
     {% if user.gmail_connection and user.gmail_connection.status == "CONNECTED" %}
       <p>Connected as <strong>{{ user.gmail_connection.email_address|default:user.email }}</strong></p>
     {% else %}
@@ -49,15 +54,21 @@
     {% endif %}
     <p><a class="btn btn-ghost" href="{% url 'integrations:status' %}">Manage Gmail connection</a></p>
   </div>
-  <div class="card">
-    <h2>Your data</h2>
+</details>
+
+<details class="fold">
+  <summary>Your data</summary>
+  <div class="fold-body">
     <p><a class="btn btn-ghost" href="{% url 'accounts:export' %}">Export my records (ZIP)</a></p>
     <p class="small muted">Includes structured JSON for all records plus your original evidence files, with a manifest.</p>
   </div>
-  <div class="card">
-    <h2>Delete account</h2>
+</details>
+
+<details class="fold">
+  <summary>Delete account</summary>
+  <div class="fold-body">
     <p class="small">This permanently deletes your account, products, evidence files and share links.</p>
     <p><a class="btn btn-danger" href="{% url 'accounts:delete_account_page' %}">Delete my account…</a></p>
   </div>
-</div>
+</details>
 {% endblock %}

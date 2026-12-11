@@ -1,8 +1,11 @@
 {% extends "base.html" %}
-{% block title %}My Products{% endblock %}
+{% block title %}Products{% endblock %}
 {% block content %}
-<h1>My Products</h1>
-<p class="muted">Every physical item gets its own record — two identical laptops are two products.</p>
+<div class="page-head">
+  <div><h1>Products</h1>
+    <p class="muted">Every physical item gets its own record — two identical laptops are two products.</p></div>
+  <a class="btn" href="{% url 'products:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add product</a>
+</div>
 
 <form class="searchbar" method="get" role="search">
   <input type="search" name="q" value="{{ q }}" placeholder="Search name, brand, model, serial…" aria-label="Search products">
@@ -14,32 +17,34 @@
     <option value="">Active products</option>
     {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
-  <button class="btn" type="submit">Search</button>
-  <a class="btn btn-ghost" href="{% url 'products:create' %}">Add product</a>
+  <button class="btn btn-ghost" type="submit">Search</button>
 </form>
 
 {% if page.object_list %}
-<div class="table-wrap"><table class="list list-fit">
-  <thead><tr><th></th><th>Product</th><th class="col-optional">Brand / model</th><th class="col-optional">Category</th><th class="col-optional">Identifiers</th><th>Status</th></tr></thead>
-  <tbody>
-  {% for product in page %}
-    <tr>
-      <td>{% if product.image %}<img class="product-thumb" src="{% url 'products:photo' product.pk %}" alt="">{% endif %}</td>
-      <td><a href="{% url 'products:detail' product.pk %}">{{ product.name }}</a></td>
-      <td class="col-optional">{{ product.brand }} {{ product.model }}</td>
-      <td class="col-optional">{{ product.category.name|default:"—" }}</td>
-      <td class="small col-optional">{% for i in product.identifiers.all %}{{ i.identifier_value }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="not-recorded">none</span>{% endfor %}</td>
-      <td><span class="pill {% if product.current_status == 'ACTIVE' %}pill-active{% elif product.current_status == 'ARCHIVED' %}pill-muted{% endif %}">{{ product.get_current_status_display }}</span></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table></div>
+<ul class="item-list">
+  {% for product in page %}{% with cover=product.coverage_warranty %}
+  <li class="item" style="--i:{{ forloop.counter0 }}">
+    {% if product.image %}<img class="product-thumb" src="{% url 'products:photo' product.pk %}" alt="">{% else %}<span class="thumb avatar" aria-hidden="true" style="--n:{% widthratio product.pk 1 47 %}">{{ product.name|first|upper }}</span>{% endif %}
+    <div class="item-main">
+      <a class="item-title" href="{% url 'products:detail' product.pk %}">{{ product.name }}</a>
+      <span class="item-sub">{{ product.brand }} {{ product.model }}{% if product.category %} · {{ product.category.name }}{% endif %}</span>
+      <span class="item-sub">{% for i in product.identifiers.all|slice:":1" %}{{ i.get_identifier_type_display }} {{ i.identifier_value }}{% empty %}<span class="not-recorded">no serial recorded</span>{% endfor %}</span>
+    </div>
+    {% if cover %}{% include "partials/coverage.html" with w=cover %}{% else %}<div class="coverage-empty item-sub"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg> No warranty recorded</div>{% endif %}
+    <div class="item-side">
+      {% if product.current_status != 'ACTIVE' %}<span class="pill pill-muted">{{ product.get_current_status_display }}</span>{% endif %}
+      <a class="btn btn-ghost btn-sm" href="{% url 'products:detail' product.pk %}">Open</a>
+    </div>
+  </li>
+  {% endwith %}{% endfor %}
+</ul>
 {% include "partials/pagination.html" %}
 {% else %}
 <div class="empty">
-  <h2 class="serif">No products found</h2>
-  <p>Try a different search — or register your first product. No invoice or serial number needed.</p>
-  <p><a class="btn" href="{% url 'products:create' %}">Add product</a></p>
+  <svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>
+  <h2>No products found</h2>
+  <p>Try a different search — or put your first product on record. No invoice or serial number needed.</p>
+  <p><a class="btn" href="{% url 'products:create' %}">Add product</a> <a class="btn btn-ghost" href="{% url 'evidence:camera' %}">Scan a receipt instead</a></p>
 </div>
 {% endif %}
 {% endblock %}

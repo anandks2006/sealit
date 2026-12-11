@@ -7,11 +7,25 @@ class MultipleFileInput(forms.FileInput):
     allow_multiple_selected = True
 
 
+class MultipleFileField(forms.FileField):
+    """Django's documented pattern: the widget yields a list, so clean each file."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("widget", MultipleFileInput())
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        clean_one = super().clean
+        if isinstance(data, (list, tuple)):
+            return [clean_one(d, initial) for d in data if d]
+        return [clean_one(data, initial)] if data else []
+
+
 class EvidenceCreateForm(forms.Form):
     title = forms.CharField(required=False, max_length=255)
     evidence_type = forms.ChoiceField(choices=EvidenceType.choices, initial=EvidenceType.PURCHASE_INVOICE)
     source_type = forms.ChoiceField(choices=SourceType.choices, initial=SourceType.MANUAL_UPLOAD)
-    files = forms.FileField(
+    files = MultipleFileField(
         required=False,
         # NOTE: no `capture=` attribute on purpose — tapping this opens the
         # normal system picker (Camera / Gallery / Files — user's choice).
@@ -52,6 +66,10 @@ class ReviewForm(forms.Form):
     delivery_charge = forms.CharField(required=False, label="Delivery charge")
     total = forms.CharField(required=False, label="Total")
     serial_number = forms.CharField(required=False, max_length=255)
+    warranty_months = forms.IntegerField(
+        required=False, min_value=1, max_value=120, label="Warranty length (months)",
+        help_text="Creates a warranty starting on the purchase date. Leave blank if there isn't one.",
+    )
     product = forms.ModelChoiceField(queryset=None, required=False, empty_label="— none —")
     purchase = forms.ModelChoiceField(queryset=None, required=False, empty_label="— none —")
     create_purchase = forms.BooleanField(required=False, label="Create a purchase from these details")

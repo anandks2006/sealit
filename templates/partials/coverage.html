@@ -1,0 +1,4 @@
+{% with m=w.meter %}<div class="coverage{% if large %} coverage-lg{% endif %}" data-state="{{ m.state }}">
+  <div class="coverage-bar" aria-hidden="true"><span style="--p:{{ m.percent }}%"></span></div>
+  <div class="coverage-text"><strong>{{ m.label }}</strong>{% if w.end_date and m.state != "bad" %}<span>until {{ w.end_date|date:"j M Y" }}</span>{% endif %}</div>
+</div>{% endwith %}

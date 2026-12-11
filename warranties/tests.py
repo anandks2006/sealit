@@ -23,7 +23,6 @@ class WarrantyStatusTests(TestCase):
     def test_active(self):
         w = self.make(start_date=self.today - timedelta(days=10), end_date=self.today + timedelta(days=300))
         self.assertEqual(w.computed_status(), WarrantyStatus.ACTIVE)
-        self.assertEqual(w.status, WarrantyStatus.ACTIVE)
 
     def test_expiring_soon(self):
         w = self.make(start_date=self.today, end_date=self.today + timedelta(days=10))
@@ -38,8 +37,15 @@ class WarrantyStatusTests(TestCase):
     def test_not_started_and_cancelled(self):
         future = self.make(start_date=self.today + timedelta(days=30), end_date=self.today + timedelta(days=400))
         self.assertEqual(future.computed_status(), WarrantyStatus.NOT_STARTED)
-        cancelled = self.make(status=WarrantyStatus.CANCELLED, end_date=self.today + timedelta(days=10))
+        cancelled = self.make(cancelled=True, end_date=self.today + timedelta(days=10))
         self.assertEqual(cancelled.computed_status(), WarrantyStatus.CANCELLED)
+
+    def test_status_is_never_stale(self):
+        """Regression: status used to be stored and went stale once end_date passed."""
+        w = self.make(end_date=self.today + timedelta(days=100))
+        self.assertEqual(w.computed_status(), WarrantyStatus.ACTIVE)
+        self.assertEqual(w.computed_status(self.today + timedelta(days=101)), WarrantyStatus.EXPIRED)
+        self.assertFalse(hasattr(w, "status"))
 
     def test_end_before_start_rejected(self):
         w = Warranty(product=self.product, start_date=self.today, end_date=self.today - timedelta(days=1))
@@ -69,3 +75,15 @@ class WarrantyStatusTests(TestCase):
         theirs = Warranty.objects.create(product=Product.objects.create(owner=other, name="X"), provider="P")
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse("warranties:detail", args=[theirs.pk])).status_code, 404)
+
+    def test_runway_only_live_warranties_with_shared_axis(self):
+        from .views import coverage_runway
+
+        live = self.make(start_date=self.today - timedelta(days=100), end_date=self.today + timedelta(days=100))
+        self.make(end_date=self.today - timedelta(days=5))  # expired: excluded
+        self.make(end_date=None)  # unknown: never drawn as a bar
+        r = coverage_runway(list(Warranty.objects.all()), today=self.today)
+        self.assertEqual([row["w"].pk for row in r["rows"]], [live.pk])
+        self.assertEqual(r["today"], 50.0)  # axis runs start-100d .. end+100d, today is the midpoint
+        self.assertFalse(r["rows"][0]["open"])
+        self.assertIsNone(coverage_runway([], today=self.today))

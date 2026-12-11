@@ -55,6 +55,23 @@ def _money_field(text, patterns):
     return parse_money(value) if value is not None else None
 
 
+_WARRANTY_RES = [
+    re.compile(r"(\d{1,2})\s*[- ]?\s*(year|yr|month|mo)s?\b[^\n]{0,25}warrant", re.I),
+    re.compile(r"warrant\w*[^\n\d]{0,25}(\d{1,2})\s*[- ]?\s*(year|yr|month|mo)s?\b", re.I),
+]
+
+
+def extract_warranty_months(text):
+    """'2 year warranty' / 'Warranty: 12 months' -> months (1..120) or None."""
+    for pattern in _WARRANTY_RES:
+        match = pattern.search(text or "")
+        if match:
+            months = int(match.group(1)) * (12 if match.group(2).lower() in ("year", "yr") else 1)
+            if 1 <= months <= 120:
+                return months
+    return None
+
+
 def extract_fields(text):
     """Returns (candidate_data, confidence_data). Partial extraction is normal."""
     data = {}
@@ -126,6 +143,11 @@ def extract_fields(text):
     if serial:
         data["serial_number"] = serial.strip(".,;")
         confidence["serial_number"] = 0.8
+
+    months = extract_warranty_months(text)
+    if months:
+        data["warranty_months"] = months
+        confidence["warranty_months"] = 0.7
 
     # Retailer heuristic: first meaningful line, low confidence, easily corrected.
     for line in text.splitlines():

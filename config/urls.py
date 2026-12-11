@@ -1,7 +1,9 @@
 from django.contrib import admin
 from django.db import connection
 from django.http import FileResponse, JsonResponse
-from django.urls import include, path
+from django.urls import include, path, re_path
+
+from api import views as api_views
 
 
 def health_check(request):
@@ -33,6 +35,8 @@ urlpatterns = [
     path("health/", health_check, name="health"),
     path("sw.js", service_worker, name="service_worker"),
     path("admin/", admin.site.urls),
+    path("api/", include("api.urls")),
+    re_path(r"^app/(?P<path>.*)$", api_views.spa, name="spa"),
     path("", include("dashboard.urls")),
     path("accounts/", include("accounts.urls")),
     path("products/", include("products.urls")),

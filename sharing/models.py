@@ -111,6 +111,20 @@ class ShareLink(models.Model):
     def is_accessible(self):
         return not (self.is_revoked or self.is_expired or self.views_exhausted)
 
+    def register_view(self):
+        """Atomically count one view; False if the link may no longer be viewed.
+
+        One conditional UPDATE, so concurrent requests can never push
+        view_count past max_views (a read-modify-write could).
+        """
+        counted = (
+            type(self).objects.filter(pk=self.pk, status=ShareStatus.ACTIVE)
+            .filter(models.Q(expires_at__isnull=True) | models.Q(expires_at__gt=timezone.now()))
+            .filter(models.Q(max_views__isnull=True) | models.Q(view_count__lt=models.F("max_views")))
+            .update(view_count=models.F("view_count") + 1)
+        )
+        return bool(counted)
+
     def revoke(self):
         self.status = ShareStatus.REVOKED
         self.revoked_at = timezone.now()

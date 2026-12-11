@@ -212,3 +212,15 @@ class ScannedPdfTests(TestCase):
         self.assertIn("pdf-render", extraction.extraction_engine)
         self.assertEqual(extraction.extracted_data["total"], "1457.90")
         self.assertGreaterEqual(extraction.preprocessing_metadata.get("pdf_pages_rendered", 0), 1)
+
+
+class WarrantyMonthsExtractionTests(SimpleTestCase):
+    def test_variants(self):
+        from ocr_engine.extraction import extract_warranty_months as w
+
+        self.assertEqual(w("Includes 2 year warranty"), 24)
+        self.assertEqual(w("Warranty: 12 months"), 12)
+        self.assertEqual(w("1-Year Limited Warranty"), 12)
+        self.assertEqual(w("Warranty period 3 yrs"), 36)
+        self.assertIsNone(w("Thanks for shopping"))
+        self.assertIsNone(w("Warranty: lifetime"))

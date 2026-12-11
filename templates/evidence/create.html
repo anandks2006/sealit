@@ -19,7 +19,7 @@
     <div class="helptext">{{ form.raw_text.help_text }}</div>
     <div class="actions">
       <button class="btn" type="submit">Add to inbox</button>
-      <a class="btn btn-ghost" href="{% url 'evidence:camera' %}">📷 Open camera scanner</a>
+      <a class="btn btn-ghost" href="{% url 'evidence:camera' %}"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Open camera scanner</a>
       <a class="btn btn-ghost" href="{% url 'evidence:list' %}">Cancel</a>
     </div>
   </form>

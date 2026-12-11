@@ -90,6 +90,63 @@ class CrossAccountTransferTests(TestCase):
         # Full history travels with the product
         self.assertEqual(len(ownership_timeline(self.product)), 2)
 
+    def test_accepting_transfer_revokes_previous_owners_share_links(self):
+        from sharing.models import ShareLink, ShareStatus
+
+        link, _raw = ShareLink.create_for(product=self.product, owner=self.sender, permissions=["identity"])
+        accept_transfer(self._pending(), self.recipient)
+        link.refresh_from_db()
+        self.assertEqual(link.status, ShareStatus.REVOKED)
+
+    def test_transfer_hides_sellers_financials_but_keeps_product_history(self):
+        from decimal import Decimal
+
+        from evidence.models import EvidenceAssociation, EvidenceItem
+        from purchases.models import Purchase, PurchaseItem
+        from servicing.models import ServiceRecord
+        from warranties.models import Warranty
+
+        purchase = Purchase.objects.create(owner=self.sender, retailer_name="Shop", total=Decimal("999"))
+        PurchaseItem.objects.create(purchase=purchase, product=self.product, description="Camera", unit_price=Decimal("999"))
+        ServiceRecord.objects.create(product=self.product, service_date=self.today, cost=Decimal("80"), work_performed="New lens")
+        Warranty.objects.create(product=self.product, provider="Canon", end_date=self.today + timedelta(days=200))
+        invoice = EvidenceItem.objects.create(owner=self.sender, evidence_type="PURCHASE_INVOICE", raw_text="inv")
+        manual = EvidenceItem.objects.create(owner=self.sender, evidence_type="PRODUCT_MANUAL", raw_text="man")
+        for ev in (invoice, manual):
+            EvidenceAssociation.objects.create(evidence_item=ev, product=self.product)
+
+        accept_transfer(self._pending(), self.recipient)
+
+        self.assertFalse(self.product.purchase_items.exists())          # price/retailer link gone
+        self.assertTrue(Purchase.objects.filter(pk=purchase.pk, total=Decimal("999")).exists())  # seller keeps theirs
+        service = self.product.service_records.get()
+        self.assertIsNone(service.cost)
+        self.assertEqual(service.work_performed, "New lens")             # history travels
+        self.assertEqual(self.product.warranties.count(), 1)
+        self.assertFalse(EvidenceAssociation.objects.filter(evidence_item=invoice, product=self.product).exists())
+        # the manual is COPIED to the buyer as a real item they own; the seller keeps their original
+        copied = EvidenceAssociation.objects.get(product=self.product, evidence_item__owner=self.recipient).evidence_item
+        self.assertEqual(copied.evidence_type, "PRODUCT_MANUAL")
+        self.assertTrue(EvidenceItem.objects.filter(pk=manual.pk, owner=self.sender).exists())
+        self.assertFalse(EvidenceAssociation.objects.filter(product=self.product, evidence_item__owner=self.sender).exists())
+
+    def test_transferred_document_file_is_readable_by_the_buyer(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from evidence.models import EvidenceAssociation
+        from evidence.services import create_evidence
+
+        manual = create_evidence(self.sender, title="Manual", evidence_type="PRODUCT_MANUAL",
+                                 uploads=[SimpleUploadedFile("m.txt", b"how to use", content_type="text/plain")])
+        EvidenceAssociation.objects.create(evidence_item=manual, product=self.product)
+        accept_transfer(self._pending(), self.recipient)
+        copy = EvidenceAssociation.objects.get(product=self.product).evidence_item
+        self.assertEqual(copy.owner, self.recipient)
+        self.client.force_login(self.recipient)
+        att = copy.attachments.get()
+        response = self.client.get(reverse("evidence:download", args=[copy.pk, att.pk]))
+        self.assertEqual(b"".join(response.streaming_content), b"how to use")
+
     def test_only_recipient_can_respond(self):
         from django.core.exceptions import ValidationError
 

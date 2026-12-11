@@ -5,8 +5,9 @@
 <p class="muted">Left: your original document. Right: what Sealit extracted locally. Correct anything that’s wrong — <strong>nothing is saved as a confirmed record until you accept it here.</strong></p>
 
 <div class="split">
-  <div class="doc-frame">
-    <h2>Original document</h2>
+  <details class="fold doc-fold" data-collapse-mobile open>
+    <summary>Original document</summary>
+    <div class="fold-body">
     {% for attachment in attachments %}
       {% if attachment.is_image %}
         <p><img src="{% url 'evidence:download' item.pk attachment.pk %}?inline=1" alt="Original evidence"></p>
@@ -15,12 +16,15 @@
     {% empty %}
       <p class="muted">Pasted text evidence.</p>
     {% endfor %}
-    <h3>Extracted text</h3>
-    {% if raw_text %}<pre class="raw">{{ raw_text }}</pre>{% else %}<p class="muted">No OCR text yet — run processing on the evidence page, or type the details on the right.</p>{% endif %}
+    <details class="add" {% if not attachments %}open{% endif %}>
+      <summary>Extracted text</summary>
+      {% if raw_text %}<pre class="raw">{{ raw_text }}</pre>{% else %}<p class="muted">No OCR text yet — run processing on the evidence page, or type the details on the right.</p>{% endif %}
+    </details>
     {% if extraction and extraction.error_message %}
       <div class="msg msg-warning">{{ extraction.error_message }}</div>
     {% endif %}
-  </div>
+    </div>
+  </details>
 
   <div class="card">
     <form method="post">
@@ -29,39 +33,47 @@
       <label for="id_evidence_type">Evidence type</label>{{ form.evidence_type }}
       <label for="id_retailer">Retailer {% if confidence.retailer %}<span class="{% if confidence.retailer >= 0.8 %}conf-high{% elif confidence.retailer >= 0.5 %}conf-med{% else %}conf-low{% endif %}">confidence {{ confidence.retailer }}</span>{% endif %}</label>{{ form.retailer }}
       <div class="form-row">
-        <div><label for="id_invoice_number">Invoice number</label>{{ form.invoice_number }}</div>
-        <div><label for="id_order_number">Order number</label>{{ form.order_number }}</div>
-      </div>
-      <div class="form-row">
         <div><label for="id_purchase_date">Purchase date</label>{{ form.purchase_date }}</div>
-        <div><label for="id_currency">Currency</label>{{ form.currency }}</div>
-      </div>
-      <div class="form-row">
-        <div><label for="id_subtotal">Subtotal</label>{{ form.subtotal }}</div>
-        <div><label for="id_tax">Tax / VAT / GST</label>{{ form.tax }}</div>
-      </div>
-      <div class="form-row">
-        <div><label for="id_discount">Discount</label>{{ form.discount }}</div>
-        <div><label for="id_delivery_charge">Delivery charge</label>{{ form.delivery_charge }}</div>
-      </div>
-      <div class="form-row">
         <div><label for="id_total">Total</label>{{ form.total }}</div>
+      </div>
+      <div class="form-row">
+        <div><label for="id_invoice_number">Invoice number</label>{{ form.invoice_number }}</div>
         <div><label for="id_serial_number">Serial number (if shown)</label>{{ form.serial_number }}</div>
       </div>
+      <details class="add">
+        <summary>More amounts &amp; order details</summary>
+        <div class="form-row">
+          <div><label for="id_order_number">Order number</label>{{ form.order_number }}</div>
+          <div><label for="id_currency">Currency</label>{{ form.currency }}</div>
+        </div>
+        <div class="form-row">
+          <div><label for="id_subtotal">Subtotal</label>{{ form.subtotal }}</div>
+          <div><label for="id_tax">Tax / VAT / GST</label>{{ form.tax }}</div>
+        </div>
+        <div class="form-row">
+          <div><label for="id_discount">Discount</label>{{ form.discount }}</div>
+          <div><label for="id_delivery_charge">Delivery charge</label>{{ form.delivery_charge }}</div>
+        </div>
+      </details>
       {% if extracted.line_items %}
       <h3>Detected line items</h3>
       <ul>{% for line in extracted.line_items %}<li>{{ line.description }} ×{{ line.quantity }}{% if line.unit_price %} · {{ line.unit_price }}{% endif %}</li>{% endfor %}</ul>
       <p class="small muted">These items are used when you create a purchase below. Edit the purchase afterwards if needed.</p>
       {% endif %}
 
-      <h3>Link it up</h3>
-      <label for="id_product">Existing product</label>{{ form.product }}
-      <label for="id_purchase">Existing purchase</label>{{ form.purchase }}
+      <h3>Save it all in one go</h3>
       <div class="checkbox-line">{{ form.create_purchase }}<label for="id_create_purchase" style="margin:0">Create a purchase from these details</label></div>
-      <label for="id_new_product_name">{{ form.new_product_name.label }}</label>{{ form.new_product_name }}
-      <div class="helptext">{{ form.new_product_name.help_text }}</div>
+      <div class="form-row">
+        <div><label for="id_new_product_name">{{ form.new_product_name.label }}</label>{{ form.new_product_name }}<div class="helptext">{{ form.new_product_name.help_text }}</div></div>
+        <div><label for="id_warranty_months">{{ form.warranty_months.label }}</label>{{ form.warranty_months }}<div class="helptext">{{ form.warranty_months.help_text }}</div></div>
+      </div>
+      <details class="add">
+        <summary>Link to an existing product or purchase instead</summary>
+        <label for="id_product">Existing product</label>{{ form.product }}
+        <label for="id_purchase">Existing purchase</label>{{ form.purchase }}
+      </details>
 
-      <div class="actions">
+      <div class="actions sticky-actions">
         <button class="btn" type="submit" name="action" value="accept">Accept &amp; save my corrections</button>
         <button class="btn btn-ghost" type="submit" name="action" value="reject" onclick="return confirm('Reject this evidence? The original file is kept.');">Reject evidence</button>
         <a class="btn btn-ghost" href="{% url 'evidence:detail' item.pk %}">Back</a>
