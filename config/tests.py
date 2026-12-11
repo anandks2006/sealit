@@ -38,7 +38,7 @@ class HealthAndPwaTests(TestCase):
         response = Client().get("/sw.js")
         self.assertEqual(response.status_code, 200)
         body = b"".join(response.streaming_content).decode("utf-8", errors="replace")
-        self.assertIn("sealit-v2", body)
+        self.assertIn("sealit-v3", body)
 
     def test_login_page_links_manifest(self):
         response = Client().get("/accounts/login/")
