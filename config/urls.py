@@ -37,4 +37,5 @@ urlpatterns = [
     path("products/", include("products.urls")),
     path("purchases/", include("purchases.urls")),
     path("warranties/", include("warranties.urls")),
+    path("service/", include("servicing.urls")),
 ]

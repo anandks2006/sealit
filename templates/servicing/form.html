@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card" style="max-width:760px">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_product">Product</label>{{ form.product }}{{ form.product.errors }}
+    <div class="form-row">
+      <div><label for="id_service_type">Service type</label>{{ form.service_type }}</div>
+      <div><label for="id_service_date">Service date</label>{{ form.service_date }}{{ form.service_date.errors }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_provider">Service provider</label>{{ form.provider }}</div>
+      <div><label for="id_service_centre">Service centre</label>{{ form.service_centre }}</div>
+    </div>
+    <label for="id_problem_description">Problem</label>{{ form.problem_description }}
+    <label for="id_diagnosis">Diagnosis</label>{{ form.diagnosis }}
+    <label for="id_work_performed">Work performed</label>{{ form.work_performed }}
+    <label for="id_parts_replaced">Parts replaced</label>{{ form.parts_replaced }}
+    <div class="form-row">
+      <div><label for="id_cost">Cost</label>{{ form.cost }}</div>
+      <div><label for="id_currency">Currency</label>{{ form.currency }}</div>
+    </div>
+    <label for="id_warranty_claim">Related warranty claim (optional)</label>{{ form.warranty_claim }}{{ form.warranty_claim.errors }}
+    <label for="id_notes">Notes</label>{{ form.notes }}
+    <div class="actions">
+      <button class="btn" type="submit">Save service record</button>
+      <a class="btn btn-ghost" href="{% url 'servicing:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
