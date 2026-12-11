@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     # Sealit modules (PRD section 6.2)
     "accounts",
     "catalog",
+    "products",
     "audit",
 ]
 

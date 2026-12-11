@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}My Products{% endblock %}
+{% block content %}
+<h1>My Products</h1>
+<p class="muted">Every physical item gets its own record — two identical laptops are two products.</p>
+
+<form class="searchbar" method="get" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search name, brand, model, serial…" aria-label="Search products">
+  <select name="category" aria-label="Category">
+    <option value="">All categories</option>
+    {% for c in categories %}<option value="{{ c.pk }}" {% if request.GET.category == c.pk|stringformat:'s' %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="Status">
+    <option value="">Active products</option>
+    {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">Search</button>
+  <a class="btn btn-ghost" href="{% url 'products:create' %}">Add product</a>
+</form>
+
+{% if page.object_list %}
+<div class="table-wrap"><table class="list list-fit">
+  <thead><tr><th></th><th>Product</th><th class="col-optional">Brand / model</th><th class="col-optional">Category</th><th class="col-optional">Identifiers</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for product in page %}
+    <tr>
+      <td>{% if product.image %}<img class="product-thumb" src="{% url 'products:photo' product.pk %}" alt="">{% endif %}</td>
+      <td><a href="{% url 'products:detail' product.pk %}">{{ product.name }}</a></td>
+      <td class="col-optional">{{ product.brand }} {{ product.model }}</td>
+      <td class="col-optional">{{ product.category.name|default:"—" }}</td>
+      <td class="small col-optional">{% for i in product.identifiers.all %}{{ i.identifier_value }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="not-recorded">none</span>{% endfor %}</td>
+      <td><span class="pill {% if product.current_status == 'ACTIVE' %}pill-active{% elif product.current_status == 'ARCHIVED' %}pill-muted{% endif %}">{{ product.get_current_status_display }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "partials/pagination.html" %}
+{% else %}
+<div class="empty">
+  <h2 class="serif">No products found</h2>
+  <p>Try a different search — or register your first product. No invoice or serial number needed.</p>
+  <p><a class="btn" href="{% url 'products:create' %}">Add product</a></p>
+</div>
+{% endif %}
+{% endblock %}

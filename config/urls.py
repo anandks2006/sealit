@@ -34,4 +34,5 @@ urlpatterns = [
     path("sw.js", service_worker, name="service_worker"),
     path("admin/", admin.site.urls),
     path("accounts/", include("accounts.urls")),
+    path("products/", include("products.urls")),
 ]

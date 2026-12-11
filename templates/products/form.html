@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="muted">One record per physical item. Invoice and serial number are optional — you can add them later.</p>
+<div class="card" style="max-width:720px">
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_name">Product name *</label>{{ form.name }}{{ form.name.errors }}
+    <div class="form-row">
+      <div><label for="id_brand">Brand</label>{{ form.brand }}</div>
+      <div><label for="id_model">Model</label>{{ form.model }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_manufacturer">Manufacturer</label>{{ form.manufacturer }}</div>
+      <div><label for="id_model_number">Model number</label>{{ form.model_number }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_category">Category</label>{{ form.category }}{{ form.category.errors }}</div>
+      <div><label for="id_acquisition_type">How did you get it?</label>{{ form.acquisition_type }}</div>
+    </div>
+    <label for="id_acquisition_date">Acquisition date</label>{{ form.acquisition_date }}
+    <label for="id_description">Description / notes</label>{{ form.description }}
+    <label for="id_image">Photograph (optional)</label>{{ form.image }}
+    <div class="actions">
+      <button class="btn" type="submit">Save product</button>
+      <a class="btn btn-ghost" href="{% url 'products:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
