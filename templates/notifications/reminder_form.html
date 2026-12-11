@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}New reminder{% endblock %}
+{% block content %}
+<h1>New reminder</h1>
+<div class="card" style="max-width:560px">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_title">Title</label>{{ form.title }}{{ form.title.errors }}
+    <label for="id_message">Details (optional)</label>{{ form.message }}
+    <div class="form-row">
+      <div><label for="id_due_date">Due date</label>{{ form.due_date }}<div class="helptext">{{ form.due_date.help_text }}</div></div>
+      <div><label for="id_notification_type">Kind</label>{{ form.notification_type }}</div>
+    </div>
+    <div class="actions">
+      <button class="btn" type="submit">Save reminder</button>
+      <a class="btn btn-ghost" href="{% url 'notifications:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

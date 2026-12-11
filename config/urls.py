@@ -43,4 +43,5 @@ urlpatterns = [
     path("passports/", include("passports.urls")),
     path("sharing/", include("sharing.urls")),
     path("integrations/gmail/", include("integrations.urls")),
+    path("notifications/", include("notifications.urls")),
 ]

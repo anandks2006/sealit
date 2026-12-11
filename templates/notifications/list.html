@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<h1>Notifications</h1>
+<p class="muted">Warranty reminders and evidence awaiting review. Reminders are generated on a schedule by the server operator (<code>manage.py generate_reminders</code>) and are de-duplicated.</p>
+<div class="actions">
+  <a class="btn btn-ghost btn-sm" href="{% url 'notifications:reminder_create' %}">New reminder</a>
+  <form method="post" action="{% url 'notifications:mark_all_read' %}" class="inline-form">
+    {% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Mark all read</button>
+  </form>
+</div>
+{% if notifications %}
+<div class="table-wrap" style="margin-top:1rem"><table class="list">
+  <thead><tr><th></th><th>Notification</th><th>Type</th><th>When</th></tr></thead>
+  <tbody>
+  {% for n in notifications %}
+  <tr>
+    <td>{% if not n.is_read %}<span class="badge">new</span>{% endif %}</td>
+    <td><strong>{{ n.title }}</strong>{% if n.due_date %} <span class="pill pill-warn">due {{ n.due_date }}</span>{% endif %}{% if n.message %}<br><span class="small muted">{{ n.message }}</span>{% endif %}</td>
+    <td class="small">{{ n.get_notification_type_display }}</td>
+    <td class="small">{{ n.created_at|date:"Y-m-d H:i" }}<br>
+      {% if not n.is_read %}<form class="inline-form" method="post" action="{% url 'notifications:mark_read' n.pk %}">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Mark read</button></form>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<div class="empty"><h2 class="serif">All clear</h2><p>No notifications yet. Warranty-expiry and review reminders will appear here.</p></div>
+{% endif %}
+{% endblock %}
