@@ -52,7 +52,7 @@ Defects found by review and fixed, each with a regression test (`python manage.p
 - **Docker/SQLite path** — `sqlite:////abs/path` was parsed as a relative path.
 - **Warranty status** stored column went stale after the end date; replaced by `cancelled` flag + always-derived status (migration `warranties/0002`, data-preserving). Claims prefetched (no N+1).
 - **Share links**: view counter was read-modify-write (could exceed `max_views`) → atomic conditional UPDATE; password guessing rate-limited (5 / 15 min per link+IP, per-process cache); files re-verified at serve time; `never_cache`.
-- **Ownership transfer** now revokes the previous owner's share links/shares; acceptance claimed atomically.
+- **Ownership transfer** hides the seller's financials from the buyer (purchase links, service costs, invoice/receipt evidence detached; warranties, identifiers, service history, ownership timeline travel; the seller's own purchase records are untouched) and now revokes the previous owner's share links/shares; acceptance claimed atomically.
 - **Evidence state transitions** are compare-and-swap (two workers could both claim one item); text-duplicate detection uses an indexed `text_hash` (migration `evidence/0004`, backfilled).
 - **Dashboard** "missing information" count covered only the first 50 products; now SQL-filtered.
 - **Settings fail closed**: DEBUG off by default, no insecure default secret key, `ALLOWED_HOSTS` defaults to localhost, secure cookies on when not DEBUG, proxy/HSTS/CSRF-origin env support.

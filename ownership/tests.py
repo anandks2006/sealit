@@ -98,6 +98,34 @@ class CrossAccountTransferTests(TestCase):
         link.refresh_from_db()
         self.assertEqual(link.status, ShareStatus.REVOKED)
 
+    def test_transfer_hides_sellers_financials_but_keeps_product_history(self):
+        from decimal import Decimal
+
+        from evidence.models import EvidenceAssociation, EvidenceItem
+        from purchases.models import Purchase, PurchaseItem
+        from servicing.models import ServiceRecord
+        from warranties.models import Warranty
+
+        purchase = Purchase.objects.create(owner=self.sender, retailer_name="Shop", total=Decimal("999"))
+        PurchaseItem.objects.create(purchase=purchase, product=self.product, description="Camera", unit_price=Decimal("999"))
+        ServiceRecord.objects.create(product=self.product, service_date=self.today, cost=Decimal("80"), work_performed="New lens")
+        Warranty.objects.create(product=self.product, provider="Canon", end_date=self.today + timedelta(days=200))
+        invoice = EvidenceItem.objects.create(owner=self.sender, evidence_type="PURCHASE_INVOICE", raw_text="inv")
+        manual = EvidenceItem.objects.create(owner=self.sender, evidence_type="PRODUCT_MANUAL", raw_text="man")
+        for ev in (invoice, manual):
+            EvidenceAssociation.objects.create(evidence_item=ev, product=self.product)
+
+        accept_transfer(self._pending(), self.recipient)
+
+        self.assertFalse(self.product.purchase_items.exists())          # price/retailer link gone
+        self.assertTrue(Purchase.objects.filter(pk=purchase.pk, total=Decimal("999")).exists())  # seller keeps theirs
+        service = self.product.service_records.get()
+        self.assertIsNone(service.cost)
+        self.assertEqual(service.work_performed, "New lens")             # history travels
+        self.assertEqual(self.product.warranties.count(), 1)
+        self.assertFalse(EvidenceAssociation.objects.filter(evidence_item=invoice, product=self.product).exists())
+        self.assertTrue(EvidenceAssociation.objects.filter(evidence_item=manual, product=self.product).exists())
+
     def test_only_recipient_can_respond(self):
         from django.core.exceptions import ValidationError
 

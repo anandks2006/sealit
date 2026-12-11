@@ -39,6 +39,26 @@ def _owner_label(user):
     return (user.display_name or user.email) if user else ""
 
 
+FINANCIAL_EVIDENCE_TYPES = ("PURCHASE_INVOICE", "ORDER_CONFIRMATION", "PAYMENT_RECEIPT", "SERVICE_INVOICE")
+
+
+def _detach_seller_financials(product, seller_id):
+    """Product facts travel with the product; the seller's money does not.
+
+    Purchase links, service costs and invoice/receipt evidence stay with the
+    seller (their purchase and evidence records are untouched). Warranties,
+    identifiers, service history, ownership timeline and events all travel.
+    """
+    from evidence.models import EvidenceAssociation
+
+    product.purchase_items.update(product=None)
+    product.service_records.update(cost=None)
+    EvidenceAssociation.objects.filter(
+        product=product, evidence_item__owner_id=seller_id,
+        evidence_item__evidence_type__in=FINANCIAL_EVIDENCE_TYPES,
+    ).delete()
+
+
 @transaction.atomic
 def create_transfer(product, *, sender, recipient, event_type, event_date, description=""):
     """Start a cross-account Sealit transfer. The product stays with the
@@ -97,6 +117,7 @@ def accept_transfer(event, user):
         raise ValidationError("This product has already changed owner. The transfer is void.")
     product.owner = user
     product.save(update_fields=["owner", "updated_at"])
+    _detach_seller_financials(product, event.recorded_by_id)
     # The previous owner's share links / user shares must not keep exposing a
     # product they no longer own.
     from sharing.models import PassportShare, ShareLink, ShareStatus
