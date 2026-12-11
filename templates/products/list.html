@@ -23,8 +23,8 @@
 {% if page.object_list %}
 <ul class="item-list">
   {% for product in page %}{% with cover=product.coverage_warranty %}
-  <li class="item">
-    {% if product.image %}<img class="product-thumb" src="{% url 'products:photo' product.pk %}" alt="">{% else %}<span class="thumb" aria-hidden="true"><svg class="icon"><use href="#i-box"/></svg></span>{% endif %}
+  <li class="item" style="--i:{{ forloop.counter0 }}">
+    {% if product.image %}<img class="product-thumb" src="{% url 'products:photo' product.pk %}" alt="">{% else %}<span class="thumb avatar" aria-hidden="true" style="--n:{% widthratio product.pk 1 47 %}">{{ product.name|first|upper }}</span>{% endif %}
     <div class="item-main">
       <a class="item-title" href="{% url 'products:detail' product.pk %}">{{ product.name }}</a>
       <span class="item-sub">{{ product.brand }} {{ product.model }}{% if product.category %} · {{ product.category.name }}{% endif %}</span>

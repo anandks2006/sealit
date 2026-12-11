@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#1f2f2b">
+  <meta name="apple-mobile-web-app-title" content="Sealit">
   {% block head %}{% endblock %}
   <title>{% block title %}Sealit{% endblock %} · Sealit</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
@@ -26,6 +27,7 @@
       <svg class="icon icon-seal" aria-hidden="true"><use href="#i-seal"/></svg>
       <span><span class="brand-name">Sealit</span><span class="brand-sub">Your products, on record</span></span>
     </a>
+    <button type="button" class="nav-search" data-cmdk-open><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>Search…<span class="kbd">Ctrl K</span></button>
     <nav class="nav" aria-label="Main">
       <div class="nav-group">
         <a href="{% url 'dashboard:home' %}" {% if ns == 'dashboard' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Today</a>
@@ -59,7 +61,10 @@
 
   <div class="topbar">
     <a class="brand" href="{% url 'dashboard:home' %}"><svg class="icon icon-seal" aria-hidden="true"><use href="#i-seal"/></svg><span class="brand-name">Sealit</span></a>
-    <a class="small" style="color:var(--nav-text)" href="{% url 'notifications:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="sr-only">Notifications</span>{% if unread_notification_count %} <span class="badge">{{ unread_notification_count }}</span>{% endif %}</a>
+    <div class="topbar-actions">
+      <button type="button" data-cmdk-open aria-label="Search or jump to"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <a href="{% url 'notifications:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="sr-only">Notifications</span>{% if unread_notification_count %}<span class="badge">{{ unread_notification_count }}</span>{% endif %}</a>
+    </div>
   </div>
 
   <main class="main" id="main">
@@ -72,7 +77,7 @@
 {% endif %}
 
 {% for message in messages %}
-  <div class="msg msg-{{ message.tags|default:'info' }}" role="status">{{ message }}</div>
+  <div class="msg msg-{{ message.tags|default:'info' }}" role="{% if message.level >= 40 %}alert{% else %}status{% endif %}">{{ message }}</div>
 {% endfor %}
 
 {% block content %}{% endblock %}
@@ -98,9 +103,104 @@
   <a href="{% url 'accounts:profile' %}"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</a>
   <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="link" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Log out</button></form>
 </div>
+<dialog class="cmdk" id="cmdk" aria-label="Search or jump to">
+  <form method="dialog" class="cmdk-input">
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <input type="text" id="cmdk-q" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" placeholder="Search products or jump to a page…" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+    <button class="btn btn-ghost btn-sm" value="cancel" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </form>
+  <ul class="cmdk-list" id="cmdk-list" role="listbox" aria-label="Results">
+    <li class="cmdk-group" role="presentation">Create</li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'evidence:camera' %}"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Scan a receipt</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'evidence:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Upload or paste a document</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'products:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add a product</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'warranties:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Add a warranty</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'servicing:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg>Log a service</a></li>
+    <li class="cmdk-group" role="presentation">Go to</li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'dashboard:home' %}"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Today</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'products:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Products</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'warranties:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Warranties</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'evidence:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Evidence inbox</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'purchases:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Purchases</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'servicing:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg>Service history</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'ownership:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>Ownership</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'sharing:manage' %}"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Shared passports</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'notifications:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notifications</a></li>
+    <li class="cmdk-item" role="presentation"><a role="option" href="{% url 'accounts:profile' %}"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</a></li>
+  </ul>
+  <p class="cmdk-empty" id="cmdk-empty" hidden>No matching page.</p>
+  <div class="cmdk-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">Enter</span> open</span><span><span class="kbd">Esc</span> close</span></div>
+</dialog>
 {% endif %}
 {% endwith %}
 {% endblock %}
+<script>
+(function () {
+  var d = document;
+  /* toasts: lift server messages into a stack; they remain inline without JS */
+  var msgs = d.querySelectorAll('.container > .msg');
+  if (msgs.length) {
+    var box = d.createElement('div'); box.className = 'toasts'; d.body.appendChild(box);
+    msgs.forEach(function (m) {
+      var x = d.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×';
+      var close = function () { m.classList.add('leaving'); setTimeout(function () { m.remove(); }, 260); };
+      x.onclick = close; m.appendChild(x); box.appendChild(m);
+      if (!m.classList.contains('msg-error')) setTimeout(close, m.classList.contains('msg-warning') ? 12000 : 6000);
+    });
+  }
+  /* double-submit guard + busy state; restored if the response is a download or the page is restored from bfcache */
+  d.addEventListener('submit', function (e) {
+    var f = e.target, b = e.submitter || f.querySelector('button[type=submit],button:not([type])');
+    if (e.defaultPrevented || !b || f.method === 'dialog' || f.method === 'get' || b.formNovalidate) return;
+    b.classList.add('is-loading'); b.setAttribute('aria-busy', 'true');
+    setTimeout(function () { b.classList.remove('is-loading'); b.removeAttribute('aria-busy'); }, 10000);
+  });
+  addEventListener('pageshow', function (e) { if (e.persisted) d.querySelectorAll('.is-loading').forEach(function (b) { b.classList.remove('is-loading'); }); });
+  d.querySelectorAll('.item-list > .item').forEach(function (el, i) { if (!el.style.getPropertyValue('--i')) el.style.setProperty('--i', i); });
+
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) d.querySelectorAll('.nav-search .kbd').forEach(function (k) { k.textContent = '\u2318K'; });
+  /* command palette */
+  var dlg = d.getElementById('cmdk'); if (!dlg || !dlg.showModal) return;
+  var q = d.getElementById('cmdk-q'), list = d.getElementById('cmdk-list'), empty = d.getElementById('cmdk-empty');
+  var items = [].slice.call(list.querySelectorAll('.cmdk-item')), search = null, sel = 0;
+  function visible() { return items.concat(search ? [search] : []).filter(function (li) { return !li.hidden; }); }
+  function paint() {
+    var v = visible();
+    sel = Math.max(0, Math.min(sel, v.length - 1));
+    list.querySelectorAll('a').forEach(function (a) { a.removeAttribute('aria-selected'); a.id = ''; });
+    if (v[sel]) { var a = v[sel].firstChild.nodeType === 1 ? v[sel].firstChild : v[sel].querySelector('a'); a.setAttribute('aria-selected', 'true'); a.id = 'cmdk-sel'; q.setAttribute('aria-activedescendant', 'cmdk-sel'); a.scrollIntoView({ block: 'nearest' }); }
+    list.querySelectorAll('.cmdk-group').forEach(function (g) { var n = g.nextElementSibling, any = false; while (n && !n.classList.contains('cmdk-group')) { if (!n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !any; });
+    empty.hidden = v.length > 0;
+  }
+  function filter() {
+    var t = q.value.trim().toLowerCase();
+    items.forEach(function (li) { li.hidden = t && li.textContent.toLowerCase().indexOf(t) < 0; });
+    if (search) search.remove(); search = null;
+    if (t) {
+      search = d.createElement('li'); search.className = 'cmdk-item'; search.setAttribute('role', 'presentation');
+      var a = d.createElement('a'); a.setAttribute('role', 'option'); a.href = '/products/?q=' + encodeURIComponent(q.value.trim());
+      a.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>'; a.appendChild(d.createTextNode('Search products for \u201C' + q.value.trim() + '\u201D'));
+      search.appendChild(a); list.insertBefore(search, list.firstChild);
+    }
+    sel = 0; paint();
+  }
+  function open() { q.value = ''; filter(); dlg.showModal(); q.focus(); }
+  d.querySelectorAll('[data-cmdk-open]').forEach(function (b) { b.addEventListener('click', open); });
+  addEventListener('keydown', function (e) {
+    var tag = (e.target.tagName || '').toLowerCase(), typing = /^(input|textarea|select)$/.test(tag) || e.target.isContentEditable;
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); dlg.open ? dlg.close() : open(); }
+    else if (e.key === '/' && !typing && !dlg.open) { e.preventDefault(); open(); }
+  });
+  q.addEventListener('input', filter);
+  dlg.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel++; paint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel--; paint(); }
+    else if (e.key === 'Enter') { var a = list.querySelector('a[aria-selected="true"]'); if (a) { e.preventDefault(); location.href = a.href; } }
+  });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+  paint();
+})();
+</script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {

@@ -1,13 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Today{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div>
-    <p class="eyebrow">{{ today|date:"l, j F Y" }}</p>
-    <h1>Today</h1>
-  </div>
-</div>
-
 {% if total_products == 0 %}
 <div class="empty">
   <svg class="icon" aria-hidden="true"><use href="#i-seal"/></svg>
@@ -21,18 +14,20 @@
 </div>
 {% else %}
 
-<div class="card capture">
-  <div class="card-head">
-    <div>
-      <h2>Got a new receipt?</h2>
-      <p class="muted" style="margin:0">Scan it, check it once — the product, purchase and warranty are saved together.</p>
-    </div>
-    <div class="actions" style="margin:0">
-      <a class="btn" href="{% url 'evidence:camera' %}"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Scan</a>
+<section class="hero-card" aria-labelledby="hero-h">
+  <div class="ring" style="--p:{% widthratio covered_count total_products 100 %}" role="img" aria-label="{{ covered_count }} of {{ total_products }} products under warranty">
+    <div class="ring-label"><strong>{{ covered_count }}<small style="font-size:.5em;opacity:.7">/{{ total_products }}</small></strong><span>covered</span></div>
+  </div>
+  <div>
+    <p class="eyebrow">{{ today|date:"l, j F" }}</p>
+    <h1 id="hero-h">{% if expiring_warranties %}{{ expiring_warranties|length }} warrant{{ expiring_warranties|length|pluralize:"y ends,ies end" }} within 30 days{% elif covered_count %}You’re covered, {{ user.get_display_name|truncatechars:20 }}.{% else %}Welcome, {{ user.get_display_name|truncatechars:20 }}.{% endif %}</h1>
+    <p>{% if coverage_soonest %}Next to end: <strong>{{ coverage_soonest.0.product.name }}</strong>, {{ coverage_soonest.0.end_date|date:"j M Y" }}.{% else %}Add a receipt to start tracking coverage.{% endif %}</p>
+    <div class="actions">
+      <a class="btn" href="{% url 'evidence:camera' %}"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg>Scan a receipt</a>
       <a class="btn btn-ghost" href="{% url 'evidence:create' %}">Upload or paste</a>
     </div>
   </div>
-</div>
+</section>
 
 <div class="ledger" role="group" aria-label="Summary">
   <a class="stat" href="{% url 'products:list' %}"><span class="num">{{ total_products }}</span><span class="label">Products on record</span></a>

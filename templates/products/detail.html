@@ -3,7 +3,7 @@
 {% block content %}
 <p class="small"><a href="{% url 'products:list' %}">← Products</a></p>
 <div class="hero">
-  {% if product.image %}<img class="product-thumb" style="width:84px;height:84px" src="{% url 'products:photo' product.pk %}" alt="Photograph of {{ product.name }}">{% else %}<span class="thumb" aria-hidden="true" style="width:84px;height:84px"><svg class="icon" style="width:2.2rem;height:2.2rem"><use href="#i-box"/></svg></span>{% endif %}
+  {% if product.image %}<img class="product-thumb" style="width:84px;height:84px" src="{% url 'products:photo' product.pk %}" alt="Photograph of {{ product.name }}">{% else %}<span class="thumb avatar" aria-hidden="true" style="width:84px;height:84px;--n:{% widthratio product.pk 1 47 %}">{{ product.name|first|upper }}</span>{% endif %}
   <div>
     <h1>{{ product.name }}</h1>
     <p class="muted" style="margin:0">{% if product.brand %}{{ product.brand }} {% endif %}{% if product.model %}{{ product.model }}{% endif %}
@@ -32,10 +32,10 @@
   <div class="card-head"><h2>Coverage</h2><a class="btn btn-ghost btn-sm" href="{% url 'warranties:create' %}?product={{ product.pk }}">Add warranty</a></div>
   {% if warranties %}
     {% for w in warranties %}
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:var(--s4);align-items:center;padding:var(--s2) 0;{% if not forloop.first %}border-top:1px solid var(--border){% endif %}">
+    <div class="cov-line" {% if not forloop.first %}data-sep{% endif %}>
       <div><a class="item-title" href="{% url 'warranties:detail' w.pk %}">{{ w.get_coverage_type_display }}</a>
         <span class="item-sub">{{ w.provider|default:"provider not recorded" }}</span></div>
-      <div style="display:flex;gap:var(--s3);align-items:center">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}{% include "partials/coverage.html" with w=w %}</div>
+      <div class="cov-row">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}{% include "partials/coverage.html" with w=w %}</div>
     </div>
     {% endfor %}
   {% else %}<p class="muted" style="margin:0">No coverage recorded yet.</p>{% endif %}

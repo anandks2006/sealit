@@ -13,6 +13,27 @@ def owned_warranty(request, pk):
     return get_object_or_404(Warranty, pk=pk, product__owner=request.user)
 
 
+def coverage_runway(warranties, limit=8, today=None):
+    """Shared-axis timeline rows for live warranties; a missing start date is drawn open-ended, not invented."""
+    from django.utils import timezone
+
+    today = today or timezone.localdate()
+    live = sorted(
+        (w for w in warranties if w.end_date and w.end_date >= today and not w.cancelled),
+        key=lambda w: w.end_date,
+    )[:limit]
+    if not live:
+        return None
+    first = min([today] + [w.start_date for w in live if w.start_date])
+    span = max((max(w.end_date for w in live) - first).days, 1)
+    pct = lambda d: round(max(0, min(100, (d - first).days / span * 100)), 2)
+    rows = []
+    for w in live:
+        left = pct(w.start_date) if w.start_date else 0
+        rows.append({"w": w, "left": left, "width": round(max(pct(w.end_date) - left, 1.5), 2), "open": not w.start_date})
+    return {"rows": rows, "today": pct(today), "first": first, "last": max(w.end_date for w in live)}
+
+
 @login_required
 def warranty_list(request):
     warranties = list(
@@ -32,7 +53,7 @@ def warranty_list(request):
     paginator = Paginator(warranties, 20)
     page = paginator.get_page(request.GET.get("page"))
     return render(request, "warranties/list.html", {
-        "page": page, "q": q, "status": status_filter,
+        "runway": coverage_runway(warranties), "page": page, "q": q, "status": status_filter,
         "statuses": WarrantyStatus.choices, "coverage_types": CoverageType.choices,
     })
 

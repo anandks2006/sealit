@@ -75,3 +75,15 @@ class WarrantyStatusTests(TestCase):
         theirs = Warranty.objects.create(product=Product.objects.create(owner=other, name="X"), provider="P")
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(reverse("warranties:detail", args=[theirs.pk])).status_code, 404)
+
+    def test_runway_only_live_warranties_with_shared_axis(self):
+        from .views import coverage_runway
+
+        live = self.make(start_date=self.today - timedelta(days=100), end_date=self.today + timedelta(days=100))
+        self.make(end_date=self.today - timedelta(days=5))  # expired: excluded
+        self.make(end_date=None)  # unknown: never drawn as a bar
+        r = coverage_runway(list(Warranty.objects.all()), today=self.today)
+        self.assertEqual([row["w"].pk for row in r["rows"]], [live.pk])
+        self.assertEqual(r["today"], 50.0)  # axis runs start-100d .. end+100d, today is the midpoint
+        self.assertFalse(r["rows"][0]["open"])
+        self.assertIsNone(coverage_runway([], today=self.today))

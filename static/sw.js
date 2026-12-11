@@ -1,7 +1,7 @@
 /* Sealit service worker: installable PWA shell.
    Static assets are cache-first; everything else is network-only so
    private pages/documents are never served stale from a shared device. */
-var CACHE = 'sealit-v1';
+var CACHE = 'sealit-v2';
 var STATIC_ASSETS = [
   '/static/css/app.css',
   '/static/manifest.webmanifest',

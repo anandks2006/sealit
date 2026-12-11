@@ -20,10 +20,26 @@
   <button class="btn btn-ghost" type="submit">Filter</button>
 </form>
 
+{% if runway %}
+<section class="card" aria-labelledby="runway-h">
+  <div class="card-head"><h2 id="runway-h">Coverage runway</h2><span class="small muted">Live warranties on one timeline</span></div>
+  <div class="runway" style="--t:{{ runway.today }}">
+    {% for r in runway.rows %}
+    <div class="runway-row">
+      <a class="runway-name" href="{% url 'warranties:detail' r.w.pk %}">{{ r.w.product.name }}</a>
+      <div class="runway-track"><span class="runway-bar" style="--l:{{ r.left }}%;--w:{{ r.width }}%" data-state="{{ r.w.meter.state }}" {% if r.open %}data-open="1"{% endif %} title="{{ r.w.provider|default:r.w.get_coverage_type_display }} · ends {{ r.w.end_date|date:'j M Y' }}"></span></div>
+    </div>
+    {% endfor %}
+    <div class="runway-today" aria-hidden="true"></div>
+    <div class="runway-axis"><span>{{ runway.first|date:"M Y" }}</span><span>{{ runway.last|date:"M Y" }}</span></div>
+  </div>
+</section>
+{% endif %}
+
 {% if page.object_list %}
 <ul class="item-list">
   {% for w in page %}
-  <li class="item">
+  <li class="item" style="--i:{{ forloop.counter0 }}">
     <span class="thumb" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span>
     <div class="item-main">
       <a class="item-title" href="{% url 'warranties:detail' w.pk %}">{{ w.product.name }}</a>

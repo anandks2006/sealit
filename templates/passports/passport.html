@@ -53,9 +53,9 @@
 
   <h2>Warranty &amp; coverage</h2>
   {% for w in warranties %}
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:var(--s4);align-items:center;padding:var(--s2) 0">
+    <div class="cov-line">
       <div>{{ w.get_coverage_type_display }} — {{ w.provider|default:"provider not recorded" }}</div>
-      <div style="display:flex;gap:var(--s3);align-items:center">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}{% include "partials/coverage.html" with w=w %}</div>
+      <div class="cov-row">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}{% include "partials/coverage.html" with w=w %}</div>
     </div>
   {% empty %}<p class="not-recorded">None recorded</p>{% endfor %}
 

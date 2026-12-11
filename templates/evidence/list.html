@@ -23,7 +23,7 @@
 {% if page.object_list %}
 <ul class="item-list">
   {% for item in page %}
-  <li class="item">
+  <li class="item" style="--i:{{ forloop.counter0 }}">
     <span class="thumb" aria-hidden="true"><svg class="icon"><use href="#i-file"/></svg></span>
     <div class="item-main">
       <a class="item-title" href="{% url 'evidence:detail' item.pk %}">{{ item.title|default:"Evidence" }}</a>
