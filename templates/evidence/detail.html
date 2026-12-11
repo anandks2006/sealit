@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}{{ item.title|default:"Evidence" }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'evidence:list' %}">← Evidence Inbox</a></p>
+<h1>{{ item.title|default:"Evidence" }}</h1>
+<p class="muted">
+  {{ item.get_evidence_type_display }} · {{ item.get_source_type_display }}
+  {% if item.source_reference %}· ref {{ item.source_reference }}{% endif %}
+  · imported {{ item.created_at|date:"Y-m-d H:i" }}
+  · <span class="pill {% if item.processing_status == 'NEEDS_REVIEW' %}pill-warn{% elif item.processing_status == 'ACCEPTED' %}pill-active{% elif item.processing_status == 'FAILED' %}pill-bad{% endif %}">{{ item.get_processing_status_display }}</span>
+</p>
+{% if item.duplicate_of %}
+<div class="msg msg-warning">This looks like a duplicate of <a href="{% url 'evidence:detail' item.duplicate_of.pk %}">{{ item.duplicate_of.title|default:"earlier evidence" }}</a>. It was kept aside instead of being processed twice.</div>
+{% endif %}
+
+<div class="actions">
+  {% if item.processing_status != "DUPLICATE" %}
+  <a class="btn" href="{% url 'evidence:review' item.pk %}">Review extracted details</a>
+  {% endif %}
+  <a class="btn btn-ghost" href="{% url 'evidence:delete' item.pk %}">Delete evidence…</a>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Original content</h2>
+    {% for attachment in attachments %}
+      <p>
+        <strong>{{ attachment.file_name }}</strong> <span class="muted small">({{ attachment.file_size }} bytes · SHA-256 {{ attachment.checksum|slice:":12" }}… · malware scan: {{ attachment.scan_status }})</span><br>
+        <a href="{% url 'evidence:download' item.pk attachment.pk %}">Download original</a>
+        {% if attachment.is_image %}· <a href="{% url 'evidence:download' item.pk attachment.pk %}?inline=1" target="_blank" rel="noopener">View full size</a>{% endif %}
+      </p>
+      {% if attachment.is_image %}<p><img src="{% url 'evidence:download' item.pk attachment.pk %}?inline=1" alt="Evidence image" style="max-width:100%;border-radius:8px;border:1px solid var(--line)"></p>{% endif %}
+    {% empty %}
+      <p class="muted">Pasted text only — no file.</p>
+    {% endfor %}
+    {% if item.raw_text %}<h3>Pasted / imported text</h3><pre class="raw">{{ item.raw_text }}</pre>{% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>Process locally</h2>
+      <p class="small muted">OpenCV preprocessing + PaddleOCR (or Tesseract), then deterministic field extraction. Nothing leaves this server. OCR output is only a suggestion — you confirm what’s saved.</p>
+      <form method="post" action="{% url 'evidence:process' item.pk %}">
+        {% csrf_token %}
+        <label for="engine">Engine</label>
+        <select name="engine" id="engine">
+          <option value="">Automatic (PaddleOCR → Tesseract)</option>
+          <option value="paddle">PaddleOCR</option>
+          <option value="tesseract">Tesseract</option>
+        </select>
+        <div class="checkbox-line"><input type="checkbox" name="threshold" value="1" checked id="threshold"><label for="threshold" style="margin:0">Apply adaptive thresholding</label></div>
+        <button class="btn" type="submit">{% if item.processing_status == "FAILED" %}Retry OCR{% else %}Run OCR{% endif %}</button>
+      </form>
+      {% if quality %}
+      <p class="small muted">Image quality: {{ quality.width }}×{{ quality.height }}, blur score {{ quality.blur_score }}, contrast {{ quality.contrast }}.</p>
+      {% if quality.warnings %}
+      <div class="msg msg-warning" style="margin-top:.6rem">
+        <strong>Heads up before you rely on OCR for this photo:</strong>
+        <ul style="margin:.3rem 0 0 1.1rem;padding:0">{% for warning in quality.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+        <span class="small">Preprocessing (contrast/warp/threshold) is applied automatically, and you can always correct values in review — or retake the photo sharper.</span>
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <h2>Latest extraction</h2>
+      {% if extraction %}
+        <dl class="kv">
+          <dt>Engine</dt><dd>{{ extraction.extraction_engine }}{% if extraction.engine_version %} {{ extraction.engine_version }}{% endif %}</dd>
+          <dt>Status</dt><dd>{{ extraction.get_extraction_status_display }}</dd>
+          {% if extraction.error_message %}<dt>Problem</dt><dd>{{ extraction.error_message }}</dd>{% endif %}
+          <dt>Confirmed by you</dt><dd>{% if extraction.confirmed_at %}Yes — {{ extraction.confirmed_at|date:"Y-m-d H:i" }}{% else %}Not yet{% endif %}</dd>
+        </dl>
+        {% if extraction.extracted_data %}
+        <h3>Candidate fields</h3>
+        <pre class="raw">{{ extraction.extracted_data }}</pre>
+        {% endif %}
+      {% else %}
+        <p class="muted">Not processed yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Classify</h2>
+  <form method="post" action="{% url 'evidence:classify' item.pk %}" class="searchbar">
+    {% csrf_token %}
+    <select name="evidence_type" aria-label="Evidence type">
+      {% for value, label in evidence_types %}<option value="{{ value }}" {% if item.evidence_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-ghost" type="submit">Save classification</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Linked records</h2>
+  {% if associations %}
+  <ul>
+    {% for link in associations %}
+    <li>
+      {{ link.get_association_type_display }}:
+      {% if link.product %}<a href="{% url 'products:detail' link.product.pk %}">{{ link.product.name }}</a>{% endif %}
+      {% if link.purchase %}<a href="{% url 'purchases:detail' link.purchase.pk %}">{{ link.purchase.retailer_name|default:"Purchase" }}</a>{% endif %}
+      {% if link.warranty %}<a href="{% url 'warranties:detail' link.warranty.pk %}">{{ link.warranty.get_coverage_type_display }}</a>{% endif %}
+      {% if link.service_record %}<a href="{% url 'servicing:list' %}">{{ link.service_record.get_service_type_display }} · {{ link.service_record.service_date }}</a>{% endif %}
+      <form class="inline-form" method="post" action="{% url 'evidence:unassociate' item.pk link.pk %}" onsubmit="return confirm('Remove this link? The evidence itself is kept.');">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Remove link</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted">Not linked to anything yet. One evidence item can support several records.</p>{% endif %}
+
+  <form method="post" action="{% url 'evidence:associate' item.pk %}">
+    {% csrf_token %}
+    <h3>Link to a record</h3>
+    <div class="form-row">
+      <div>
+        <label for="target_type">Record kind</label>
+        <select name="target_type" id="target_type">
+          <option value="product">Product</option>
+          <option value="purchase">Purchase</option>
+          <option value="warranty">Warranty</option>
+          <option value="service_record">Service record</option>
+        </select>
+      </div>
+      <div>
+        <label for="target_id">Record</label>
+        <input type="number" name="target_id" id="target_id" required min="1">
+        <div class="helptext">Enter the record’s ID (shown in its page address). Only your own records are accepted.</div>
+      </div>
+    </div>
+    <label for="association_type">Relationship</label>
+    <select name="association_type" id="association_type">
+      {% for value, label in association_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+    <div class="actions"><button class="btn" type="submit">Link evidence</button></div>
+  </form>
+</div>
+
+{% if extractions|length > 1 %}
+<div class="card">
+  <h2>Earlier processing attempts</h2>
+  <ul>
+  {% for ex in extractions %}<li>{{ ex.created_at|date:"Y-m-d H:i" }} · {{ ex.extraction_engine }} · {{ ex.get_extraction_status_display }}{% if ex.error_message %} — {{ ex.error_message|truncatechars:90 }}{% endif %}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endblock %}

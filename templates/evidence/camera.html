@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Photograph a receipt{% endblock %}
+{% block content %}
+<h1>Photograph a receipt</h1>
+<p class="muted">Aim your camera at the receipt, fill the frame, tap capture. The photo goes to your Evidence Inbox — OpenCV tidies it, OCR reads it, and you verify every value before anything is saved. Steadier light and a flat surface help blurry thermal prints a lot.</p>
+
+<div class="card" style="max-width:760px">
+  <div id="camera-stage" style="position:relative;background:#101613;border-radius:12px;overflow:hidden;aspect-ratio:4/3">
+    <video id="camera-video" autoplay playsinline muted style="width:100%;height:100%;object-fit:cover;display:block"></video>
+    <div aria-hidden="true" style="position:absolute;inset:9% 7%;border:2px dashed rgba(255,255,255,.75);border-radius:10px;pointer-events:none"></div>
+    <p id="camera-hint" style="position:absolute;left:0;right:0;bottom:.4rem;text-align:center;color:#fff;font-size:.85rem;margin:0;text-shadow:0 1px 3px #000">Fill the dashed frame with the receipt</p>
+  </div>
+  <canvas id="camera-canvas" style="display:none"></canvas>
+  <img id="camera-preview" alt="Captured receipt preview" style="display:none;width:100%;border-radius:12px;margin-top:.8rem">
+
+  <p id="camera-error" class="msg msg-error" style="display:none"></p>
+  <p id="camera-unsupported" class="msg msg-warning" style="display:none">
+    This browser/site origin can't open the camera (needs HTTPS or localhost).
+    You can still use the <a href="{% url 'evidence:create' %}">regular upload</a> — on a phone the file picker offers the camera too.
+  </p>
+
+  <div class="actions">
+    <button type="button" class="btn" id="camera-start">Open camera</button>
+    <button type="button" class="btn" id="camera-capture" disabled>Capture photo</button>
+    <button type="button" class="btn btn-ghost" id="camera-retake" style="display:none">Retake</button>
+  </div>
+
+  <form id="camera-form" method="post" action="{% url 'evidence:create' %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <label for="camera-title">Title (optional)</label>
+    <input type="text" id="camera-title" name="title" placeholder="e.g. TechWorld receipt">
+    <input type="hidden" name="evidence_type" value="PURCHASE_INVOICE">
+    <input type="hidden" name="source_type" value="MANUAL_UPLOAD">
+    <input type="hidden" name="raw_text" value="">
+    <input type="file" id="camera-file" name="files" accept="image/*,.pdf,.txt" style="display:none">
+    <div class="actions">
+      <button type="submit" class="btn" id="camera-submit" disabled>Add to Evidence Inbox</button>
+      <a class="btn btn-ghost" href="{% url 'evidence:create' %}">Use upload instead</a>
+    </div>
+  </form>
+</div>
+
+<script>
+(function () {
+  var video = document.getElementById('camera-video');
+  var canvas = document.getElementById('camera-canvas');
+  var preview = document.getElementById('camera-preview');
+  var startBtn = document.getElementById('camera-start');
+  var captureBtn = document.getElementById('camera-capture');
+  var retakeBtn = document.getElementById('camera-retake');
+  var submitBtn = document.getElementById('camera-submit');
+  var fileInput = document.getElementById('camera-file');
+  var errorBox = document.getElementById('camera-error');
+  var stream = null;
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    document.getElementById('camera-unsupported').style.display = 'block';
+    startBtn.disabled = true;
+    return;
+  }
+
+  function showError(message) {
+    errorBox.textContent = message;
+    errorBox.style.display = 'block';
+  }
+
+  startBtn.addEventListener('click', function () {
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } },
+      audio: false
+    }).then(function (s) {
+      stream = s;
+      video.srcObject = s;
+      startBtn.disabled = true;
+      captureBtn.disabled = false;
+      errorBox.style.display = 'none';
+    }).catch(function () {
+      showError('The camera could not be opened. Check browser permissions, or use the regular upload page.');
+    });
+  });
+
+  captureBtn.addEventListener('click', function () {
+    var maxWidth = 1800;
+    var scale = Math.min(1, maxWidth / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob(function (blob) {
+      var file = new File([blob], 'receipt-photo.jpg', { type: 'image/jpeg' });
+      var transfer = new DataTransfer();
+      transfer.items.add(file);
+      fileInput.files = transfer.files;
+      preview.src = URL.createObjectURL(blob);
+      preview.style.display = 'block';
+      video.style.display = 'none';
+      captureBtn.disabled = true;
+      retakeBtn.style.display = '';
+      submitBtn.disabled = false;
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    }, 'image/jpeg', 0.9);
+  });
+
+  retakeBtn.addEventListener('click', function () {
+    preview.style.display = 'none';
+    video.style.display = 'block';
+    retakeBtn.style.display = 'none';
+    submitBtn.disabled = true;
+    startBtn.disabled = false;
+    startBtn.textContent = 'Open camera again';
+  });
+})();
+</script>
+{% endblock %}

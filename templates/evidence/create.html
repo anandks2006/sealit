@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Add evidence{% endblock %}
+{% block content %}
+<h1>Add evidence</h1>
+<p class="muted">Photograph a paper receipt, upload a file, or paste text from SMS / WhatsApp / email. The original is stored privately and never overwritten by OCR — OpenCV tidies the photo, OCR reads it, then you verify every value before anything is saved.</p>
+<div class="card" style="max-width:760px">
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_title">Title (optional)</label>{{ form.title }}
+    <div class="form-row">
+      <div><label for="id_evidence_type">What is it?</label>{{ form.evidence_type }}</div>
+      <div><label for="id_source_type">Where did it come from?</label>{{ form.source_type }}</div>
+    </div>
+    <label for="id_files">Files (PDF, JPEG, PNG, WebP, TXT)</label>{{ form.files }}
+    <div class="helptext">{{ form.files.help_text }}</div>
+    {{ form.files.errors }}
+    <label for="id_raw_text">…or paste text</label>{{ form.raw_text }}
+    <div class="helptext">{{ form.raw_text.help_text }}</div>
+    <div class="actions">
+      <button class="btn" type="submit">Add to inbox</button>
+      <a class="btn btn-ghost" href="{% url 'evidence:camera' %}">📷 Open camera scanner</a>
+      <a class="btn btn-ghost" href="{% url 'evidence:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+<p class="small muted">Duplicates are detected by file checksum and Gmail message id. Failed OCR never deletes your upload — you can retry or type details in manually.</p>
+{% endblock %}

@@ -36,6 +36,7 @@ urlpatterns = [
     path("accounts/", include("accounts.urls")),
     path("products/", include("products.urls")),
     path("purchases/", include("purchases.urls")),
+    path("evidence/", include("evidence.urls")),
     path("warranties/", include("warranties.urls")),
     path("service/", include("servicing.urls")),
     path("ownership/", include("ownership.urls")),

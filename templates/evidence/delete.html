@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Delete evidence{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <h1>Delete this evidence?</h1>
+  <div class="card">
+    <p>“{{ item.title|default:"Evidence" }}” and its original files will be permanently deleted. Links from products and purchases will be removed too.</p>
+    <form method="post">
+      {% csrf_token %}
+      <div class="actions">
+        <button class="btn btn-danger" type="submit">Delete permanently</button>
+        <a class="btn btn-ghost" href="{% url 'evidence:detail' item.pk %}">Keep it</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

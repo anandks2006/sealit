@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "catalog",
     "products",
     "purchases",
+    "evidence",
     "ocr_engine",
     "warranties",
     "servicing",

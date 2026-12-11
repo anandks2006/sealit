@@ -1,0 +1,234 @@
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from django.urls import reverse
+
+from accounts.models import User
+from products.models import Product
+from purchases.models import Purchase
+
+from .models import EvidenceAssociation, EvidenceItem
+from .services import create_evidence, validate_upload
+
+RECEIPT = """TechWorld
+Invoice No: INV-9
+Date: 2026-12-01
+Grand Total: 250.00 USD
+USB Drive x1  250.00
+"""
+
+
+class EvidenceServiceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.other = User.objects.create_user(email="bob@example.com", password="x" * 12)
+
+    def test_pasted_text_evidence_received(self):
+        item = create_evidence(self.user, title="SMS", raw_text=RECEIPT, source_type="SMS_PASTE")
+        self.assertEqual(item.processing_status, "RECEIVED")
+        self.assertEqual(item.source_type, "SMS_PASTE")
+
+    def test_duplicate_file_detected_by_checksum(self):
+        upload = lambda: SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain")  # noqa: E731
+        first = create_evidence(self.user, title="one", uploads=[upload()])
+        second = create_evidence(self.user, title="two", uploads=[upload()])
+        self.assertEqual(first.processing_status, "RECEIVED")
+        self.assertEqual(second.processing_status, "DUPLICATE")
+        self.assertEqual(second.duplicate_of, first)
+
+    def test_duplicate_is_per_user_not_global(self):
+        upload = lambda: SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain")  # noqa: E731
+        create_evidence(self.user, uploads=[upload()])
+        other_item = create_evidence(self.other, uploads=[upload()])
+        self.assertEqual(other_item.processing_status, "RECEIVED")
+
+    def test_spoofed_extension_rejected(self):
+        fake = SimpleUploadedFile("evil.pdf", RECEIPT.encode(), content_type="application/pdf")
+        with self.assertRaises(ValidationError):
+            validate_upload(fake)
+
+    def test_state_machine_blocks_accept_from_received(self):
+        item = create_evidence(self.user, title="x", raw_text="hello world text")
+        with self.assertRaises(ValidationError):
+            item.transition("ACCEPTED")
+
+    def test_cross_user_association_rejected(self):
+        item = create_evidence(self.user, title="x", raw_text=RECEIPT)
+        others_product = Product.objects.create(owner=self.other, name="Theirs")
+        assoc = EvidenceAssociation(evidence_item=item, product=others_product)
+        with self.assertRaises(ValidationError):
+            assoc.full_clean()
+
+    def test_removing_association_keeps_evidence(self):
+        self.client.force_login(self.user)
+        item = create_evidence(self.user, title="Invoice", raw_text=RECEIPT)
+        purchase = Purchase.objects.create(owner=self.user, retailer_name="Shop")
+        assoc = EvidenceAssociation.objects.create(evidence_item=item, purchase=purchase)
+        self.client.post(reverse("evidence:unassociate", args=[item.pk, assoc.pk]))
+        self.assertTrue(EvidenceItem.objects.filter(pk=item.pk).exists())
+        self.assertFalse(EvidenceAssociation.objects.filter(pk=assoc.pk).exists())
+
+
+class EvidenceViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.other = User.objects.create_user(email="bob@example.com", password="x" * 12)
+        self.client.force_login(self.user)
+
+    def test_review_accept_creates_purchase_and_product(self):
+        response = self.client.post(reverse("evidence:create"), {
+            "title": "SMS invoice", "evidence_type": "PURCHASE_INVOICE",
+            "source_type": "SMS_PASTE", "raw_text": RECEIPT,
+        })
+        item = EvidenceItem.objects.get(owner=self.user)
+        self.assertRedirects(response, reverse("evidence:detail", args=[item.pk]))
+        # Pasted text auto-processed to NEEDS_REVIEW with candidates
+        item.refresh_from_db()
+        self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+
+        response = self.client.post(reverse("evidence:review", args=[item.pk]), {
+            "action": "accept", "evidence_type": "PURCHASE_INVOICE",
+            "retailer": "TechWorld", "invoice_number": "INV-9",
+            "purchase_date": "2026-12-01", "currency": "USD",
+            "total": "250.00", "create_purchase": "on", "new_product_name": "USB Drive",
+        })
+        self.assertRedirects(response, reverse("evidence:detail", args=[item.pk]))
+        item.refresh_from_db()
+        self.assertEqual(item.processing_status, "ACCEPTED")
+        self.assertTrue(Product.objects.filter(owner=self.user, name="USB Drive").exists())
+        self.assertTrue(Purchase.objects.filter(owner=self.user, invoice_number="INV-9").exists())
+
+    def test_reject_keeps_original(self):
+        self.client.post(reverse("evidence:create"), {
+            "evidence_type": "OTHER", "source_type": "PASTED_TEXT", "raw_text": "junk mail text here",
+        })
+        item = EvidenceItem.objects.get(owner=self.user)
+        self.client.post(reverse("evidence:review", args=[item.pk]), {"action": "reject"})
+        item.refresh_from_db()
+        self.assertEqual(item.processing_status, "REJECTED")
+        self.assertTrue(EvidenceItem.objects.filter(pk=item.pk).exists())
+
+    def test_cross_user_detail_and_download_404(self):
+        item = create_evidence(self.other, title="Secret", uploads=[
+            SimpleUploadedFile("s.txt", b"secret text", content_type="text/plain")
+        ])
+        attachment = item.attachments.first()
+        self.assertEqual(self.client.get(reverse("evidence:detail", args=[item.pk])).status_code, 404)
+        self.assertEqual(
+            self.client.get(reverse("evidence:download", args=[item.pk, attachment.pk])).status_code, 404
+        )
+
+    def test_upload_form_uses_normal_picker_with_camera_scanner_link(self):
+        # Choose-file must open the normal picker (camera/gallery/files choice),
+        # NOT force the camera. Camera capture lives on the scanner page.
+        response = self.client.get(reverse("evidence:create"))
+        self.assertNotContains(response, 'capture="environment"')
+        self.assertContains(response, 'accept="image/*,.pdf,.txt"')
+        self.assertContains(response, reverse("evidence:camera"))
+
+    def test_search_matches_extracted_ocr_text(self):
+        self.client.post(reverse("evidence:create"), {
+            "title": "Shop SMS", "evidence_type": "PURCHASE_INVOICE",
+            "source_type": "SMS_PASTE", "raw_text": RECEIPT,
+        })
+        # Search term only present in the extraction (invoice number), not the title
+        response = self.client.get(reverse("evidence:list"), {"q": "INV-9"})
+        self.assertContains(response, "Shop SMS")
+
+
+class MalwareScannerTests(TestCase):
+    def setUp(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="sealit-scan-"))
+        self.script = self.tmpdir / "fake_scanner.py"
+        self.script.write_text(
+            "import sys\n"
+            "data = open(sys.argv[-1], 'rb').read()\n"
+            "print('EICAR found' if b'EICAR-TEST' in data else 'clean')\n"
+            "sys.exit(1 if b'EICAR-TEST' in data else 0)\n",
+            encoding="utf-8",
+        )
+        self.cmd = f"{sys.executable} {self.script}"
+
+    def test_clean_upload_scanned_and_accepted(self):
+        from django.test import override_settings
+
+        with override_settings(SEALIT_MALWARE_SCANNER_CMD=self.cmd):
+            item = create_evidence(self.user, title="Clean", uploads=[
+                SimpleUploadedFile("ok.txt", b"harmless receipt text", content_type="text/plain")
+            ])
+        self.assertEqual(item.attachments.first().scan_status, "CLEAN")
+        self.assertIsNotNone(item.attachments.first().scanned_at)
+
+    def test_infected_upload_rejected(self):
+        from django.test import override_settings
+
+        with override_settings(SEALIT_MALWARE_SCANNER_CMD=self.cmd):
+            with self.assertRaises(ValidationError):
+                create_evidence(self.user, title="Bad", uploads=[
+                    SimpleUploadedFile("evil.txt", b"EICAR-TEST payload", content_type="text/plain")
+                ])
+        self.assertEqual(EvidenceItem.objects.filter(owner=self.user).count(), 0)
+
+    def test_unconfigured_scanner_records_skipped(self):
+        from django.test import override_settings
+
+        with override_settings(SEALIT_MALWARE_SCANNER_CMD=""):
+            item = create_evidence(self.user, title="No scanner", uploads=[
+                SimpleUploadedFile("ok.txt", b"some text content here", content_type="text/plain")
+            ])
+        self.assertEqual(item.attachments.first().scan_status, "SKIPPED")
+
+
+class CameraPageTests(TestCase):
+    def test_camera_page_renders_viewfinder(self):
+        user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.client.force_login(user)
+        response = self.client.get(reverse("evidence:camera"))
+        self.assertContains(response, "getUserMedia")
+        self.assertContains(response, "Capture photo")
+        self.assertContains(response, 'name="files"')
+
+
+class EvidenceQueueWorkerTests(TestCase):
+    def test_worker_drains_received_items_once(self):
+        import io
+
+        from django.core.management import call_command
+
+        user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        item = create_evidence(user, title="Queued SMS", raw_text=RECEIPT, source_type="SMS_PASTE")
+        self.assertEqual(item.processing_status, "RECEIVED")  # service-level intake does not auto-process files/text here
+
+        out = io.StringIO()
+        call_command("process_evidence_queue", stdout=out)
+        item.refresh_from_db()
+        self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+        self.assertIn("Processed 1 item(s)", out.getvalue())
+
+        out2 = io.StringIO()
+        call_command("process_evidence_queue", stdout=out2)
+        self.assertIn("Processed 0 item(s)", out2.getvalue())
+
+    def test_stale_processing_items_reclaimed(self):
+        import io
+        from datetime import timedelta
+
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        item = create_evidence(user, title="Stuck", raw_text=RECEIPT, source_type="SMS_PASTE")
+        # Simulate a worker that died mid-job an hour ago.
+        EvidenceItem.objects.filter(pk=item.pk).update(
+            processing_status="PROCESSING", updated_at=timezone.now() - timedelta(hours=1)
+        )
+        out = io.StringIO()
+        call_command("process_evidence_queue", stdout=out)
+        item.refresh_from_db()
+        self.assertIn("Reclaimed 1 stale", out.getvalue())
+        self.assertEqual(item.processing_status, "NEEDS_REVIEW")

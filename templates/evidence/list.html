@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Evidence Inbox{% endblock %}
+{% block content %}
+<h1>Evidence Inbox</h1>
+<p class="muted">Everything you import lands here first. Nothing becomes a confirmed record until you review it. Originals are always preserved.</p>
+
+<div class="tabs" role="tablist">
+  <a class="tab {% if not status %}active{% endif %}" href="{% url 'evidence:list' %}">All</a>
+  {% for value, label, count in status_counts %}
+  <a class="tab {% if status == value %}active{% endif %}" href="?status={{ value }}">{{ label }}{% if count %} ({{ count }}){% endif %}</a>
+  {% endfor %}
+</div>
+
+<form class="searchbar" method="get" role="search">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <input type="search" name="q" value="{{ q }}" placeholder="Search title or extracted text…" aria-label="Search evidence">
+  <button class="btn" type="submit">Search</button>
+  <a class="btn btn-ghost" href="{% url 'evidence:create' %}">Add evidence</a>
+</form>
+
+{% if page.object_list %}
+<div class="table-wrap"><table class="list">
+  <thead><tr><th>Evidence</th><th>Type</th><th>Source</th><th>Status</th><th>Imported</th></tr></thead>
+  <tbody>
+  {% for item in page %}
+  <tr>
+    <td><a href="{% url 'evidence:detail' item.pk %}">{{ item.title|default:"Evidence" }}</a>
+      {% if item.duplicate_of %}<br><span class="small muted">duplicate of <a href="{% url 'evidence:detail' item.duplicate_of.pk %}">{{ item.duplicate_of.title|default:"earlier evidence" }}</a></span>{% endif %}
+    </td>
+    <td>{{ item.get_evidence_type_display }}</td>
+    <td>{{ item.get_source_type_display }}</td>
+    <td><span class="pill {% if item.processing_status == 'NEEDS_REVIEW' %}pill-warn{% elif item.processing_status == 'ACCEPTED' %}pill-active{% elif item.processing_status == 'FAILED' %}pill-bad{% endif %}">{{ item.get_processing_status_display }}</span></td>
+    <td class="small">{{ item.created_at|date:"Y-m-d H:i" }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "partials/pagination.html" %}
+{% else %}
+<div class="empty">
+  <h2 class="serif">Inbox empty</h2>
+  <p>Upload an invoice photo, paste an SMS, or import a Gmail message. Sealit will process it locally and wait for your review.</p>
+  <p><a class="btn" href="{% url 'evidence:create' %}">Add evidence</a></p>
+</div>
+{% endif %}
+{% endblock %}
