@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Purchases{% endblock %}
+{% block content %}
+<h1>Purchases</h1>
+<p class="muted">Transactions are separate from products: one purchase can contain several items, each becoming its own product.</p>
+<form class="searchbar" method="get" role="search">
+  <input type="search" name="q" value="{{ q }}" placeholder="Retailer, invoice or order number…" aria-label="Search purchases">
+  <button class="btn" type="submit">Search</button>
+  <a class="btn btn-ghost" href="{% url 'purchases:create' %}">Add purchase</a>
+</form>
+{% if page.object_list %}
+<div class="table-wrap"><table class="list">
+  <thead><tr><th>Date</th><th>Retailer</th><th>Invoice / order</th><th>Items</th><th>Total</th></tr></thead>
+  <tbody>
+  {% for purchase in page %}
+  <tr>
+    <td>{{ purchase.purchase_date|default:"—" }}</td>
+    <td><a href="{% url 'purchases:detail' purchase.pk %}">{{ purchase.retailer_name|default:"Purchase" }}</a></td>
+    <td class="small">{% if purchase.invoice_number %}Invoice {{ purchase.invoice_number }}{% endif %}{% if purchase.invoice_number and purchase.order_number %} · {% endif %}{% if purchase.order_number %}Order {{ purchase.order_number }}{% endif %}</td>
+    <td>{{ purchase.items.count }}</td>
+    <td>{% if purchase.total %}{{ purchase.currency }} {{ purchase.total }}{% else %}<span class="not-recorded">not recorded</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% include "partials/pagination.html" %}
+{% else %}
+<div class="empty"><h2 class="serif">No purchases yet</h2><p>Record a transaction and link each item to a product.</p><p><a class="btn" href="{% url 'purchases:create' %}">Add purchase</a></p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ purchase }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'purchases:list' %}">← Purchases</a></p>
+<h1>{{ purchase.retailer_name|default:"Purchase" }}</h1>
+<div class="actions"><a class="btn btn-ghost" href="{% url 'purchases:edit' purchase.pk %}">Edit purchase</a></div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Transaction details</h2>
+    <dl class="kv">
+      <dt>Retailer</dt><dd>{{ purchase.retailer_name|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
+      {% if purchase.invoice_number %}<dt>Invoice</dt><dd>{{ purchase.invoice_number }}</dd>{% endif %}
+      {% if purchase.order_number %}<dt>Order</dt><dd>{{ purchase.order_number }}</dd>{% endif %}
+      <dt>Date</dt><dd>{{ purchase.purchase_date|default:"<span class='not-recorded'>Not recorded</span>" }}</dd>
+      <dt>Source</dt><dd>{{ purchase.get_source_type_display }}</dd>
+      {% if purchase.payment_method %}<dt>Payment</dt><dd>{{ purchase.payment_method }}</dd>{% endif %}
+      <dt>Subtotal</dt><dd>{{ purchase.subtotal|default:"—" }}</dd>
+      <dt>Tax</dt><dd>{{ purchase.tax|default:"—" }}</dd>
+      <dt>Discount</dt><dd>{{ purchase.discount|default:"—" }}</dd>
+      <dt>Delivery</dt><dd>{{ purchase.delivery_charge|default:"—" }}</dd>
+      <dt>Total ({{ purchase.currency }})</dt><dd><strong>{{ purchase.total|default:"not recorded" }}</strong></dd>
+    </dl>
+    <p class="small muted">Item totals and the transaction total are kept separate — tax, discounts and delivery explain the difference.</p>
+    {% if purchase.notes %}<p>{{ purchase.notes }}</p>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Items in this purchase</h2>
+    {% if items %}
+    <ul>
+      {% for item in items %}
+      <li>{{ item.description }} ×{{ item.quantity }}{% if item.unit_price %} · {{ purchase.currency }} {{ item.unit_price }} each{% endif %}
+        {% if item.product %} → <a href="{% url 'products:detail' item.product.pk %}">{{ item.product.name }}</a>{% else %} <span class="not-recorded">(not yet registered as a product)</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No items recorded.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Supporting documents</h2>
+  {% if evidence_links %}
+  <ul>
+    {% for link in evidence_links %}<li><a href="{% url 'evidence:detail' link.evidence_item.pk %}">{{ link.evidence_item.get_evidence_type_display }}</a> — {{ link.evidence_item.title|default:"Evidence" }}</li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted">No invoice attached yet. <a href="{% url 'evidence:create' %}">Upload evidence</a>, then associate it from the evidence page.</p>{% endif %}
+</div>
+{% endblock %}

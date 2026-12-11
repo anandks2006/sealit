@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="muted">Incomplete information is fine — fill in what the invoice shows.</p>
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-row">
+      <div><label for="id_retailer_name">Retailer</label>{{ form.retailer_name }}{{ form.retailer_name.errors }}</div>
+      <div><label for="id_purchase_date">Purchase date</label>{{ form.purchase_date }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_invoice_number">Invoice number</label>{{ form.invoice_number }}</div>
+      <div><label for="id_order_number">Order number</label>{{ form.order_number }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_currency">Currency (3-letter)</label>{{ form.currency }}</div>
+      <div><label for="id_source_type">Bought from</label>{{ form.source_type }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_subtotal">Subtotal</label>{{ form.subtotal }}</div>
+      <div><label for="id_tax">Tax</label>{{ form.tax }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_discount">Discount</label>{{ form.discount }}</div>
+      <div><label for="id_delivery_charge">Delivery charge</label>{{ form.delivery_charge }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_total">Total paid</label>{{ form.total }}</div>
+      <div><label for="id_payment_method">Payment method</label>{{ form.payment_method }}</div>
+    </div>
+    <label for="id_retailer_address">Retailer address (optional)</label>{{ form.retailer_address }}
+    <label for="id_notes">Notes</label>{{ form.notes }}
+
+    <h2>Items</h2>
+    <p class="small muted">Link each item to the product it became, if you’ve already registered it. You can also register products first, then come back.</p>
+    {{ formset.management_form }}
+    {% for item_form in formset %}
+      <fieldset>
+        <legend>Item {{ forloop.counter }}</legend>
+        {{ item_form.non_field_errors }}
+        <label for="{{ item_form.description.id_for_label }}">Description</label>{{ item_form.description }}{{ item_form.description.errors }}
+        <div class="form-row">
+          <div><label for="{{ item_form.quantity.id_for_label }}">Quantity</label>{{ item_form.quantity }}</div>
+          <div><label for="{{ item_form.unit_price.id_for_label }}">Unit price</label>{{ item_form.unit_price }}</div>
+        </div>
+        <div class="form-row">
+          <div><label for="{{ item_form.line_total.id_for_label }}">Line total</label>{{ item_form.line_total }}</div>
+          <div><label for="{{ item_form.product.id_for_label }}">Linked product</label>{{ item_form.product }}</div>
+        </div>
+        {% if item_form.instance.pk %}<div class="checkbox-line">{{ item_form.DELETE }}<label for="{{ item_form.DELETE.id_for_label }}" style="margin:0">Remove this item</label></div>{% endif %}
+      </fieldset>
+    {% endfor %}
+    <div class="actions">
+      <button class="btn" type="submit">Save purchase</button>
+      <a class="btn btn-ghost" href="{% url 'purchases:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
