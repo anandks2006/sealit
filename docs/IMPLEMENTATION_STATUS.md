@@ -72,3 +72,9 @@ None known from the test suite. Defects found during development (multiple-uploa
 ### Outstanding risks
 - PaddleOCR install size / first-run model download on the deployment machine (mitigated by adapter degradation, D4).
 - Gmail production use needs Google verification review timelines (operator task, GMAIL_INTEGRATION.md).
+
+## UI v2 (PWA-ready)
+- Dashboard hero with coverage ring, coverage runway timeline (warranties), avatar thumbs, whole-card tap targets, entrance motion + cross-document view transitions (reduced-motion safe), Ctrl/Cmd+K and `/` command palette (native `<dialog>`), toasts, submit double-click guard.
+- PWA: `viewport-fit=cover`, safe-area insets (topbar, floating tab bar, sheets, toasts), standalone-mode rules, glass tab bar, no CDN assets.
+- Verified (Playwright, Chromium only): 39 routes x 15 contexts (320/360/390/430 phones, 844x390 landscape, 768, 1024, 1280, 1440, 1920, 2560, 150% text, dark, 200% zoom) show no horizontal scroll or off-screen elements and no JS errors; axe-core clean (light/dark, reduced motion) on 8 key pages; palette/toast behaviour checked on desktop and phone viewports.
+- Not verified: Safari/iOS and Firefox rendering, a real installed PWA on a device, screen readers, the 2560px layout beyond overflow checks.

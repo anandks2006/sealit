@@ -140,7 +140,7 @@
   /* toasts: lift server messages into a stack; they remain inline without JS */
   var msgs = d.querySelectorAll('.container > .msg');
   if (msgs.length) {
-    var box = d.createElement('div'); box.className = 'toasts'; d.body.appendChild(box);
+    var box = d.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Notifications'); d.body.appendChild(box);
     msgs.forEach(function (m) {
       var x = d.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', 'Dismiss'); x.textContent = '×';
       var close = function () { m.classList.add('leaving'); setTimeout(function () { m.remove(); }, 260); };
