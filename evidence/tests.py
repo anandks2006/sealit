@@ -249,3 +249,32 @@ class EvidenceQueueWorkerTests(TestCase):
         item.refresh_from_db()
         self.assertIn("Reclaimed 1 stale", out.getvalue())
         self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+
+
+class AsyncOcrModeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.client.force_login(self.user)
+
+    def test_upload_is_queued_not_processed_inline_then_worker_drains_it(self):
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        with override_settings(SEALIT_OCR_ASYNC=True):
+            response = self.client.post(reverse("evidence:create"), {
+                "title": "r", "evidence_type": "OTHER", "source_type": "MANUAL_UPLOAD",
+                "files": SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain"),
+            })
+            self.assertEqual(response.status_code, 302, response.content.decode()[-1500:])
+            item = EvidenceItem.objects.get()
+            self.assertEqual(item.processing_status, "RECEIVED")  # not blocked on OCR in the request
+            self.assertContains(self.client.get(reverse("evidence:detail", args=[item.pk])), 'http-equiv="refresh"')
+
+            call_command("process_evidence_queue", "--once")
+            item.refresh_from_db()
+            self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+
+            # retry in async mode re-queues instead of running inline
+            self.client.post(reverse("evidence:process", args=[item.pk]))
+            item.refresh_from_db()
+            self.assertEqual(item.processing_status, "RECEIVED")

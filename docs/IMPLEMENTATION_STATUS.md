@@ -46,6 +46,19 @@ Last updated: 2026-12-11 · PRD v1.0 · Phases 0–9 implemented in this reposit
 - Production deployment settings (secret keys, secure cookies, PostgreSQL provisioning if desired) per SECURITY.md.
 - Benchmarking against the actual SROIE/CORD corpora (data + licences supplied by the evaluator; the harness is implemented and verified).
 
+### Hardening pass (2026-12-11, after external code review)
+Defects found by review and fixed, each with a regression test (`python manage.py test` → 133 tests):
+- **File upload form was broken** — Django 5.2 multi-file widget returned a list a plain `FileField` cannot clean, so every file upload failed validation (only pasted-text flows were tested). Now a proper `MultipleFileField`.
+- **Docker/SQLite path** — `sqlite:////abs/path` was parsed as a relative path.
+- **Warranty status** stored column went stale after the end date; replaced by `cancelled` flag + always-derived status (migration `warranties/0002`, data-preserving). Claims prefetched (no N+1).
+- **Share links**: view counter was read-modify-write (could exceed `max_views`) → atomic conditional UPDATE; password guessing rate-limited (5 / 15 min per link+IP, per-process cache); files re-verified at serve time; `never_cache`.
+- **Ownership transfer** now revokes the previous owner's share links/shares; acceptance claimed atomically.
+- **Evidence state transitions** are compare-and-swap (two workers could both claim one item); text-duplicate detection uses an indexed `text_hash` (migration `evidence/0004`, backfilled).
+- **Dashboard** "missing information" count covered only the first 50 products; now SQL-filtered.
+- **Settings fail closed**: DEBUG off by default, no insecure default secret key, `ALLOWED_HOSTS` defaults to localhost, secure cookies on when not DEBUG, proxy/HSTS/CSRF-origin env support.
+- **Async OCR** (`SEALIT_OCR_ASYNC`) with a worker service; compose stack is now Postgres + web + worker + scheduler; Tesseract installed in the image.
+- Not verified in this pass: the Docker images were **not built** (no Docker daemon in the review environment); the compose file is unexecuted. Rate limiting uses a per-process cache (effective limit scales with gunicorn workers).
+
 ### Known defects
 None known from the test suite. Defects found during development (multiple-upload widget, migration-serializable upload callables, seed-migration slugs, deskew dtype, extension spoofing detection) were fixed and are regression-tested.
 
