@@ -1,0 +1,54 @@
+# Implementation status
+
+Last updated: 2026-12-11 · PRD v1.0 · Phases 0–9 implemented in this repository.
+
+## Tests (observed runs)
+- `python manage.py test` → **123 tests, OK** (full re-run observed after the improvements pass). Docker image built and smoke-tested (migrate + collectstatic + gunicorn, `/health` 200, login 200). OCR benchmark re-run with perspective correction: perspective variant 1.00 field accuracy, no regressions.
+- `python manage.py check` → **0 issues**.
+- Migrations apply cleanly on a fresh SQLite database (`migrate` run observed).
+- Live server smoke: `runserver` → login page HTTP 200, `/` redirects to login (302).
+- **Real PaddleOCR run (observed):** paddleocr 3.8.0 + paddlepaddle 3.3.1 installed; `scripts/ocr_benchmark.py --engine paddle` completed all variants — field accuracy: clean 1.00, blurred 0.75, faded 1.00, low-res synthetic 0.00, rotated 0.50, shadow 1.00, noisy 1.00 (~20 s/image CPU, medium models). Synthetic corpus only; no universal accuracy claimed (§10.4).
+
+## Requirements status
+
+### Completed
+- **AUTH-01..08** email registration/login/logout, Django password reset + change, profile (name/currency/date format/timezone/photo), account deletion with file cleanup, ZIP/JSON export, audit logging of auth events. Custom user model from day one.
+- **DASH-01..05** dashboard from real per-user records: totals, category grouping, active/expiring/expired warranties, missing-information products, recent products/services/evidence, needs-review count, mobile-usable, empty states with first-product CTA. Every stat links to its filtered list.
+- **PROD-01..10** manual create/edit, archive (restore supported) instead of destructive delete, search (name/brand/model/manufacturer/model-number/identifiers) + category/status filters + pagination, private photos, multiple identifiers with non-blocking duplicate warnings, products without purchase/invoice/serial, extensible seeded categories, lifecycle events.
+- **PUR-01..08** purchases with multi-item formset, item→product links (owner-validated), incomplete purchases allowed, totals kept separate from item sums (subtotal/tax/discount/delivery breakdown, `computed_total`).
+- **EVID-01..15** upload (PDF/image/TXT, multi-file) + pasted text (SMS/WhatsApp/email), classification, explicit state machine (RECEIVED→PROCESSING→NEEDS_REVIEW→ACCEPTED/REJECTED/DUPLICATE/FAILED with guarded transitions), private originals preserved, SHA-256 duplicate detection, retry, multi-record associations with removal that keeps evidence, provenance (source type/reference/timestamps). Gmail import path included (EVID via §4.14).
+- **OCR (§4.6)** OpenCV preprocessing (grayscale/deskew/denoise/CLAHE/upscale/threshold, quality metrics + warnings), PaddleOCR-primary/Tesseract-secondary adapters with honest unavailable-engine failures, deterministic extraction (retailer, invoice/order, date, money breakdown, currency, serial, line items) with confidence hints, raw output preserved separately, user correction/confirmation timestamps, retry with options, partial extraction, manual entry on failure. Benchmark script `scripts/ocr_benchmark.py` with controlled degradations (§10).
+- **WAR-01..10** manual + evidence-derived creation (user-confirmed), multiple coverages per product, **calculated** status incl. UNKNOWN≠EXPIRED and claim states, remaining-days, separate claim records, document links. No verification claims anywhere in UI.
+- **SERV-01..06** service records (all §4.8 fields), claim linking rules, chronological history, edit/delete, evidence association support.
+- **OWN-01..09** non-purchase acquisitions, transfers, append-only chronological history, current-owner derivation, previous owners without Sealit accounts, USER_RECORDED vs verified distinction (form cannot self-verify).
+- **PASS-01..09** passport page for every product (missing ≠ recorded-verified, generation date shown), local ReportLab PDF with owner-selected sections, links into records for the owner.
+- **SHARE-01..09** registered-user shares + token links (secrets.token_urlsafe, SHA-256 stored, show-once), per-section + per-document opt-in, optional password/expiry/max-views, revocation + audit events, server-side enforcement on page/image/files, no internal IDs on public pages.
+- **SEARCH-01..04** per-user product/purchase/evidence/warranty search & combinable filters, pagination, missing-field safe.
+- **NOTIF-01..05** in-app notifications, email opt-out + days-ahead preference, idempotent generation (`generate_reminders`, dedup keys), delivery failure isolation.
+- **Gmail (§4.14)** OAuth connect/callback/disconnect+revoke, read-only scope, encrypted credential storage, message search/list, selected import with attachment allow-list, DB-unique dedupe, graceful unconfigured state; core fully functional without it.
+- **§13.4 end-to-end** covered by `dashboard.tests.EndToEndWorkflowTests` (register→receipt→review/accept→purchase+2 products→warranty→service→passport→PDF→share→access→revoke→denied).
+
+### Partially implemented / operator-dependent
+- **Live Gmail OAuth** requires the operator's Google Cloud client + consent verification (§4.14 deployment note); code paths are complete and the import service is tested with mocked/normalised messages, but a live Google round-trip was not executed in this environment (no credentials available). UI explains setup when unconfigured. **Completed 2026-12-11:** app OAuth client credentials are now managed properly — staff save Client ID/Secret in the UI/admin, stored Fernet-encrypted in the DB (`GoogleAppConfig`), no plaintext `.env` needed (env vars kept as fallback); per-user OAuth connect with `state` verification + automatic token refresh; exact redirect URI shown in-UI. Awaiting only the operator creating the Google app client, pasting it into the staff form, and completing browser consent.
+- **PaddleOCR**: verified working locally (see Tests above) with the v3 adapter, incl. two compatibility fixes found by actually running it: v3 `predict()` result parsing (list of OCRResult dicts) and disabling paddlex MKLDNN-by-default via env at import (oneDNN/PIR crash on this Windows CPU). On machines without `requirements-ocr.txt`, image OCR records FAILED with instructions while text/PDF extraction and manual review keep working. See DECISIONS D4.
+- **Background OCR queue**: `process_evidence_queue` management command drains the RECEIVED queue (`--once` batch or `--watch` loop); the synchronous Run/Retry button remains for immediate processing. Pipeline is a single replaceable service either way.
+
+### Completed in the 2026-12-11 completeness pass
+- **Cross-account ownership transfer acceptance** (formerly deferred per §4.9): sender creates a pending transfer to a registered user; product changes owner only on recipient acceptance (reject/cancel leave ownership untouched); full history travels; audited + notified.
+- **Background OCR worker**: `manage.py process_evidence_queue` (`--once` for cron/Task Scheduler, `--watch` poll loop) drains RECEIVED items through the same pipeline service.
+- **Malware scanning hook** (§7.3): `SEALIT_MALWARE_SCANNER_CMD` (exit 0/1 convention, e.g. clamscan) applied to manual + Gmail attachments; per-file `scan_status` recorded (SKIPPED when unconfigured — never faked).
+- **PostgreSQL config** (§6.6): `DATABASE_URL` support in settings + `requirements-postgres.txt`; parser unit-tested.
+- **Benchmark dataset mode** (§10): `ocr_benchmark.py --dataset-dir` evaluates SROIE/CORD-style image+ground-truth pairs (CER + field accuracy, reproducibility header); verified with real PaddleOCR (CER 0.000, fields 4/4 on a 2-image labelled set).
+- **User-created reminders** (§4.13) with due dates; **evidence search over OCR text**; **CSRF enforcement test**; **profile-photo serving** endpoint.
+
+### Remaining non-code items (operator actions, not implementation gaps)
+- Paste real Google OAuth credentials into `.env` and complete browser consent for a live Gmail round-trip (documented in GMAIL_INTEGRATION.md).
+- Production deployment settings (secret keys, secure cookies, PostgreSQL provisioning if desired) per SECURITY.md.
+- Benchmarking against the actual SROIE/CORD corpora (data + licences supplied by the evaluator; the harness is implemented and verified).
+
+### Known defects
+None known from the test suite. Defects found during development (multiple-upload widget, migration-serializable upload callables, seed-migration slugs, deskew dtype, extension spoofing detection) were fixed and are regression-tested.
+
+### Outstanding risks
+- PaddleOCR install size / first-run model download on the deployment machine (mitigated by adapter degradation, D4).
+- Gmail production use needs Google verification review timelines (operator task, GMAIL_INTEGRATION.md).
