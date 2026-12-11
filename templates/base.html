@@ -6,11 +6,71 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Sealit{% endblock %} · Sealit</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
+  <meta name="theme-color" content="#0e6b5c">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon-180.png' %}">
 </head>
 <body>
-<main class="main">
-{% for message in messages %}<div class="msg msg-{{ message.tags|default:'info' }}" role="status">{{ message }}</div>{% endfor %}
+{% if user.is_authenticated %}
+<div class="layout">
+  <aside class="sidebar">
+    <a class="brand" href="{% url 'dashboard:home' %}">
+      <span class="seal" aria-hidden="true">S</span>
+      <span>
+        <span class="brand-name">Sealit</span><br>
+        <span class="brand-sub">Product ownership registry</span>
+      </span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="{% url 'dashboard:home' %}">Dashboard</a>
+      <a href="{% url 'products:list' %}">My Products</a>
+      <a href="{% url 'evidence:list' %}">Evidence Inbox</a>
+      <a href="{% url 'purchases:list' %}">Purchases</a>
+      <a href="{% url 'warranties:list' %}">Warranties</a>
+      <a href="{% url 'servicing:list' %}">Service History</a>
+      <a href="{% url 'ownership:list' %}">Ownership History</a>
+      <a href="{% url 'sharing:manage' %}">Shared Passports</a>
+      <a href="{% url 'integrations:status' %}">Gmail</a>
+      <a href="{% url 'notifications:list' %}">Notifications
+        {% if unread_notification_count %}<span class="badge">{{ unread_notification_count }}</span>{% endif %}
+      </a>
+      <a href="{% url 'accounts:profile' %}">Settings</a>
+    </nav>
+    <div class="sidebar-user">
+      Signed in as {{ user.get_display_name }}<br>
+      <span class="small">{{ user.email }}</span>
+      <form method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit">Log out</button>
+      </form>
+    </div>
+  </aside>
+  <main class="main">
+{% else %}
+<div class="layout"><main class="main">
+  <p><a class="brand" href="{% url 'accounts:login' %}" style="color:var(--ink)">
+    <span class="seal" aria-hidden="true">S</span>
+    <span><span class="brand-name">Sealit</span><br><span class="brand-sub" style="color:var(--muted)">One record for every product you own</span></span>
+  </a></p>
+{% endif %}
+
+{% for message in messages %}
+  <div class="msg msg-{{ message.tags|default:'info' }}" role="status">{{ message }}</div>
+{% endfor %}
+
 {% block content %}{% endblock %}
-</main>
+<footer class="site-footer">Sealit — your product registry. Your documents stay on this server; OCR runs locally.</footer>
+</main></div>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () { /* PWA is progressive enhancement */ });
+    });
+  }
+</script>
 </body>
 </html>

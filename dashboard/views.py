@@ -1,0 +1,65 @@
+from collections import Counter
+
+from django.contrib.auth.decorators import login_required
+from django.db.models import Count
+from django.shortcuts import render
+from django.utils import timezone
+
+
+@login_required
+def home(request):
+    """Dashboard calculated live from the user's own records (DASH-01/02)."""
+    from evidence.models import EvidenceItem, ProcessingStatus
+    from products.models import Product, ProductStatus
+    from servicing.models import ServiceRecord
+    from warranties.models import Warranty, WarrantyStatus
+
+    user = request.user
+    products = Product.objects.filter(owner=user)
+    active_products = products.exclude(current_status=ProductStatus.ARCHIVED)
+
+    by_category = (
+        active_products.values("category__name")
+        .annotate(count=Count("id"))
+        .order_by("-count")
+    )
+    by_category = [(row["category__name"] or "Uncategorised", row["count"]) for row in by_category]
+
+    warranties = list(Warranty.objects.filter(product__owner=user).select_related("product"))
+    status_counts = Counter()
+    expiring = []
+    expired_count = 0
+    active_count = 0
+    for w in warranties:
+        w.effective_status = w.computed_status()
+        status_counts[w.effective_status] += 1
+        if w.effective_status == WarrantyStatus.EXPIRING_SOON:
+            expiring.append(w)
+        elif w.effective_status == WarrantyStatus.EXPIRED:
+            expired_count += 1
+        elif w.effective_status == WarrantyStatus.ACTIVE:
+            active_count += 1
+    expiring.sort(key=lambda w: w.end_date)
+
+    missing = []
+    for product in active_products.prefetch_related("identifiers", "purchase_items")[:50]:
+        gaps = product.missing_information()
+        if gaps:
+            missing.append((product, gaps))
+
+    context = {
+        "total_products": active_products.count(),
+        "by_category": by_category,
+        "active_warranties": active_count,
+        "expiring_warranties": expiring,
+        "expired_warranties": expired_count,
+        "unknown_warranties": status_counts.get(WarrantyStatus.UNKNOWN, 0),
+        "missing_products": missing[:8],
+        "missing_count": len(missing),
+        "recent_products": active_products.order_by("-created_at")[:6],
+        "recent_services": ServiceRecord.objects.filter(product__owner=user).select_related("product")[:6],
+        "recent_evidence": EvidenceItem.objects.filter(owner=user)[:6],
+        "needs_review_count": EvidenceItem.objects.filter(owner=user, processing_status=ProcessingStatus.NEEDS_REVIEW).count(),
+        "today": timezone.localdate(),
+    }
+    return render(request, "dashboard/home.html", context)

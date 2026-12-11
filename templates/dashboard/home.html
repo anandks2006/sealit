@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p class="muted">Your registry at a glance — everything below is calculated from your own records.</p>
+
+<div class="stats">
+  <a class="stat" href="{% url 'products:list' %}"><span class="num">{{ total_products }}</span><br><span class="label">Registered products</span></a>
+  <a class="stat" href="{% url 'warranties:list' %}?status=ACTIVE"><span class="num">{{ active_warranties }}</span><br><span class="label">Active warranties</span></a>
+  <a class="stat" href="{% url 'warranties:list' %}?status=EXPIRING_SOON"><span class="num">{{ expiring_warranties|length }}</span><br><span class="label">Expiring soon (30 days)</span></a>
+  <a class="stat" href="{% url 'warranties:list' %}?status=EXPIRED"><span class="num">{{ expired_warranties }}</span><br><span class="label">Expired warranties</span></a>
+  <a class="stat" href="{% url 'products:list' %}"><span class="num">{{ missing_count }}</span><br><span class="label">Products missing information</span></a>
+  <a class="stat" href="{% url 'evidence:list' %}?status=NEEDS_REVIEW"><span class="num">{{ needs_review_count }}</span><br><span class="label">Evidence awaiting review</span></a>
+</div>
+
+<div class="actions">
+  <a class="btn" href="{% url 'products:create' %}">Add product</a>
+  <a class="btn btn-ghost" href="{% url 'purchases:create' %}">Add purchase</a>
+  <a class="btn btn-ghost" href="{% url 'evidence:create' %}">Upload evidence</a>
+  <a class="btn btn-ghost" href="{% url 'evidence:list' %}">Evidence Inbox</a>
+  <a class="btn btn-ghost" href="{% url 'products:list' %}">Search products</a>
+</div>
+
+{% if total_products == 0 %}
+<div class="empty">
+  <h2 class="serif">Nothing registered yet</h2>
+  <p>Add your first product — it takes a minute, and invoices or serial numbers are optional.</p>
+  <p><a class="btn" href="{% url 'products:create' %}">Add your first product</a></p>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Products by category</h2>
+    {% if by_category %}
+      <ul>
+      {% for name, count in by_category %}<li>{{ name }} — {{ count }}</li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">No products yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Warranties expiring soon</h2>
+    {% if expiring_warranties %}
+      <ul>
+      {% for w in expiring_warranties %}
+        <li><a href="{% url 'warranties:detail' w.pk %}">{{ w.product.name }}</a> — ends {{ w.end_date }} <span class="pill pill-warn">Expiring soon</span></li>
+      {% endfor %}
+      </ul>
+    {% else %}<p class="muted">Nothing expiring in the next 30 days.</p>{% endif %}
+    {% if unknown_warranties %}<p class="small muted">{{ unknown_warranties }} warranty record(s) have unknown coverage dates — that’s different from expired.</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Recently registered</h2>
+    {% if recent_products %}
+      <ul>
+      {% for p in recent_products %}<li><a href="{% url 'products:detail' p.pk %}">{{ p.name }}</a> <span class="muted small">{{ p.created_at|date:"Y-m-d" }}</span></li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">No products yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Recent service events</h2>
+    {% if recent_services %}
+      <ul>
+      {% for s in recent_services %}<li>{{ s.service_date }} — <a href="{% url 'products:detail' s.product.pk %}">{{ s.product.name }}</a>: {{ s.get_service_type_display }}</li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">No service records yet.</p>{% endif %}
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Recently imported evidence</h2>
+    {% if recent_evidence %}
+      <ul>
+      {% for e in recent_evidence %}<li><a href="{% url 'evidence:detail' e.pk %}">{{ e.title|default:"Evidence" }}</a> <span class="pill">{{ e.get_processing_status_display }}</span></li>{% endfor %}
+      </ul>
+    {% else %}<p class="muted">No evidence imported yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>Products missing information</h2>
+    {% if missing_products %}
+      <ul>
+      {% for product, gaps in missing_products %}
+        <li><a href="{% url 'products:detail' product.pk %}">{{ product.name }}</a>: <span class="muted">{{ gaps|join:", " }}</span></li>
+      {% endfor %}
+      </ul>
+    {% else %}<p class="muted">All registered products have identifiers, purchases, dates and categories.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}
