@@ -85,14 +85,25 @@ def accept_transfer(event, user):
     if event.transfer_recipient_id != user.pk:
         raise ValidationError("Only the intended recipient can accept this transfer.")
     new_status = _respond(event, user, action="accept")
+    # Claim the pending transfer atomically so a double-click / race cannot accept twice.
+    claimed = type(event).objects.filter(pk=event.pk, transfer_status=TransferStatus.PENDING).update(
+        transfer_status=new_status, responded_at=timezone.now()
+    )
+    if not claimed:
+        raise ValidationError("This transfer is no longer pending.")
+    event.refresh_from_db()
     product = event.product
     if product.owner_id != event.recorded_by_id:
         raise ValidationError("This product has already changed owner. The transfer is void.")
     product.owner = user
     product.save(update_fields=["owner", "updated_at"])
-    event.transfer_status = new_status
-    event.responded_at = timezone.now()
-    event.save(update_fields=["transfer_status", "responded_at"])
+    # The previous owner's share links / user shares must not keep exposing a
+    # product they no longer own.
+    from sharing.models import PassportShare, ShareLink, ShareStatus
+
+    now = timezone.now()
+    ShareLink.objects.filter(product=product, status=ShareStatus.ACTIVE).update(status=ShareStatus.REVOKED, revoked_at=now)
+    PassportShare.objects.filter(product=product, status=ShareStatus.ACTIVE).update(status=ShareStatus.REVOKED, revoked_at=now)
     return event
 
 

@@ -1,5 +1,6 @@
 import json
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -76,6 +77,8 @@ def evidence_create(request):
                     # Pasted text needs no engine: extract candidates immediately.
                     process_evidence_item(item)
                     messages.success(request, "Evidence received. Review the extracted details when ready.")
+                elif settings.SEALIT_OCR_ASYNC:
+                    messages.success(request, "Evidence received and queued. Details will be extracted in the background — this page refreshes when ready.")
                 else:
                     messages.success(request, "Evidence received. Open it and choose “Run OCR” to extract details locally.")
                 return redirect("evidence:detail", pk=item.pk)
@@ -106,6 +109,7 @@ def evidence_detail(request, pk):
         "extractions": item.extractions.all()[:5],
         "extraction": extraction,
         "associations": item.associations.select_related("product", "purchase", "warranty", "service_record"),
+        "queued_async": settings.SEALIT_OCR_ASYNC,
         "evidence_types": EvidenceType.choices,
         "association_types": AssociationType.choices,
         "quality": (extraction.preprocessing_metadata or {}).get("quality_before") if extraction else None,
@@ -119,6 +123,16 @@ def evidence_process(request, pk):
     item = owned_evidence(request, pk)
     engine = request.POST.get("engine") or None
     options = {"threshold": request.POST.get("threshold", "1") == "1"}
+    if settings.SEALIT_OCR_ASYNC:
+        # Re-queue; the worker picks it up with default engine/options.
+        if item.processing_status != ProcessingStatus.RECEIVED:
+            try:
+                item.transition(ProcessingStatus.RECEIVED)
+            except ValidationError as exc:
+                messages.error(request, "; ".join(exc.messages))
+                return redirect("evidence:detail", pk=item.pk)
+        messages.success(request, "Queued for background processing.")
+        return redirect("evidence:detail", pk=item.pk)
     process_evidence_item(item, engine_name=engine, preprocess_options=options)
     item.refresh_from_db()
     if item.processing_status == ProcessingStatus.NEEDS_REVIEW:

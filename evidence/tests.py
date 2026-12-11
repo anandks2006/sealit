@@ -45,6 +45,14 @@ class EvidenceServiceTests(TestCase):
         self.assertEqual(second.duplicate_of, first)
         self.assertEqual(other.processing_status, "RECEIVED")
 
+    def test_two_workers_cannot_both_claim_the_same_item(self):
+        """Regression: transition() was read-check-write, so two stale copies could both win RECEIVED->PROCESSING."""
+        item = create_evidence(self.user, raw_text=RECEIPT)
+        worker_a, worker_b = EvidenceItem.objects.get(pk=item.pk), EvidenceItem.objects.get(pk=item.pk)
+        worker_a.transition("PROCESSING")
+        with self.assertRaises(ValidationError):
+            worker_b.transition("PROCESSING")
+
     def test_duplicate_is_per_user_not_global(self):
         upload = lambda: SimpleUploadedFile("r.txt", RECEIPT.encode(), content_type="text/plain")  # noqa: E731
         create_evidence(self.user, uploads=[upload()])

@@ -104,3 +104,13 @@ class EndToEndWorkflowTests(TestCase):
         self.client.post(reverse("sharing:revoke_link", args=[link.pk]))
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class MissingInfoCountTests(TestCase):
+    def test_missing_count_covers_all_products_not_just_the_first_50(self):
+        user = User.objects.create_user(email="m@example.com", password="x" * 12)
+        Product.objects.bulk_create([Product(owner=user, name=f"P{i}") for i in range(60)])
+        self.client.force_login(user)
+        response = self.client.get(reverse("dashboard:home"))
+        self.assertEqual(response.context["missing_count"], 60)
+        self.assertEqual(len(response.context["missing_products"]), 8)

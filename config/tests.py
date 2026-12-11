@@ -18,6 +18,10 @@ class DatabaseUrlTests(SimpleTestCase):
         self.assertEqual(db["ENGINE"], "django.db.backends.sqlite3")
         self.assertEqual(db["NAME"], "db.sqlite3")
 
+    def test_sqlite_absolute_url_keeps_leading_slash(self):
+        """Regression: sqlite:////app/data/db.sqlite3 used to become the relative 'app/data/db.sqlite3'."""
+        self.assertEqual(_database_from_url("sqlite:////app/data/db.sqlite3")["NAME"], "/app/data/db.sqlite3")
+
     def test_unknown_scheme_rejected(self):
         with self.assertRaises(ValueError):
             _database_from_url("oracle://example/db")

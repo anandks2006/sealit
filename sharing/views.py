@@ -135,6 +135,16 @@ def _shared_context(share_like, link_token=None, share_pk=None):
     return context
 
 
+def _shareable_attachment(share_like, attachment_pk):
+    """Re-verify at serve time: the file must still belong to the sharer and still be tied to the product."""
+    return get_object_or_404(
+        EvidenceAttachment.objects.distinct(),
+        pk=attachment_pk,
+        evidence_item__owner=share_like.owner,
+        evidence_item__associations__product=share_like.product,
+    )
+
+
 def _denied(request):
     return render(request, "sharing/denied.html", status=404)
 
@@ -184,7 +194,7 @@ def public_link_file(request, token, attachment_pk):
         raise Http404("Not available.")
     if "documents" not in (link.permissions or []) or int(attachment_pk) not in (link.document_ids or []):
         raise Http404("Not available.")
-    attachment = get_object_or_404(EvidenceAttachment, pk=attachment_pk)
+    attachment = _shareable_attachment(link, attachment_pk)
     return FileResponse(attachment.original_file.open("rb"), as_attachment=True, filename=attachment.file_name)
 
 
@@ -214,7 +224,7 @@ def recipient_file(request, pk, attachment_pk):
     share = get_object_or_404(PassportShare, pk=pk, recipient_user=request.user)
     if not share.is_active or "documents" not in (share.permissions or []) or int(attachment_pk) not in (share.document_ids or []):
         raise Http404("Not available.")
-    attachment = get_object_or_404(EvidenceAttachment, pk=attachment_pk)
+    attachment = _shareable_attachment(share, attachment_pk)
     return FileResponse(attachment.original_file.open("rb"), as_attachment=True, filename=attachment.file_name)
 
 

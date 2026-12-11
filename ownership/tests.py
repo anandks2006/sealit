@@ -90,6 +90,14 @@ class CrossAccountTransferTests(TestCase):
         # Full history travels with the product
         self.assertEqual(len(ownership_timeline(self.product)), 2)
 
+    def test_accepting_transfer_revokes_previous_owners_share_links(self):
+        from sharing.models import ShareLink, ShareStatus
+
+        link, _raw = ShareLink.create_for(product=self.product, owner=self.sender, permissions=["identity"])
+        accept_transfer(self._pending(), self.recipient)
+        link.refresh_from_db()
+        self.assertEqual(link.status, ShareStatus.REVOKED)
+
     def test_only_recipient_can_respond(self):
         from django.core.exceptions import ValidationError
 

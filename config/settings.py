@@ -4,7 +4,10 @@ Environment-driven. Development defaults are safe for local use only;
 production deployments must set SECRET_KEY, DEBUG=0 and the secure flags.
 """
 import os
+import sys
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -33,9 +36,24 @@ def env_bool(name, default=False):
     return env(name, "1" if default else "0").lower() in ("1", "true", "yes")
 
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", "django-insecure-dev-only-change-me")
-DEBUG = env_bool("DJANGO_DEBUG", True)
-ALLOWED_HOSTS = [h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "*").split(",") if h.strip()]
+# Secure by default: DEBUG is OFF unless explicitly enabled (set DJANGO_DEBUG=1 for local dev).
+DEBUG = env_bool("DJANGO_DEBUG", False)
+_TESTING = "test" in sys.argv
+SECRET_KEY = env("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if DEBUG or _TESTING:
+        SECRET_KEY = "django-insecure-dev-only-change-me"
+    else:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY is not set. Generate one with: "
+            "python -c \"from django.core.management.utils import get_random_secret_key as g; print(g())\""
+        )
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in env("DJANGO_ALLOWED_HOSTS", "*" if DEBUG else "localhost,127.0.0.1").split(",")
+    if h.strip()
+]
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -109,7 +127,9 @@ def _database_from_url(url):
             "PORT": str(parsed.port or ""),
         }
     if parsed.scheme == "sqlite":
-        name = parsed.path.lstrip("/") or "db.sqlite3"
+        # sqlite:///rel.db -> relative; sqlite:////abs/path.db -> absolute (strip exactly one slash).
+        name = parsed.path[1:] if parsed.path.startswith("/") else parsed.path
+        name = name or "db.sqlite3"
         return {"ENGINE": "django.db.backends.sqlite3", "NAME": name}
     raise ValueError(f"Unsupported DATABASE_URL scheme: {parsed.scheme!r}")
 
@@ -158,6 +178,9 @@ SEALIT_STALE_PROCESSING_MINUTES = int(env("SEALIT_STALE_PROCESSING_MINUTES", "15
 SEALIT_MALWARE_SCANNER_CMD = env("SEALIT_MALWARE_SCANNER_CMD", "")
 
 # OCR (PRD 4.6): primary PaddleOCR, secondary Tesseract. Both optional at runtime.
+# When on, the web process only queues evidence; `process_evidence_queue --watch`
+# (the compose "worker" service) does the OCR so requests never block for ~20 s.
+SEALIT_OCR_ASYNC = env_bool("SEALIT_OCR_ASYNC", False)
 SEALIT_OCR_PRIMARY = env("SEALIT_OCR_ENGINE", "paddle")  # paddle | tesseract | auto
 SEALIT_TESSERACT_CMD = env("SEALIT_TESSERACT_CMD", "")
 
@@ -172,9 +195,16 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Sealit <no-reply@sealit.local>")
 
 # Session / security hardening (PRD 7.1). Secure cookies recommended in production HTTPS.
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_SECURE", False)
-CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_SECURE", False)
+# Secure cookies are on whenever DEBUG is off (production is HTTPS). To trial a
+# production build over plain http://, set DJANGO_SESSION_SECURE=0 DJANGO_CSRF_SECURE=0.
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_SECURE", not DEBUG)
+CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_SECURE", not DEBUG)
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", False)
+if env_bool("DJANGO_BEHIND_PROXY", False):  # TLS terminated by nginx/Caddy/a load balancer
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "0"))  # e.g. 31536000 once HTTPS is verified
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = int(env("DJANGO_SESSION_AGE", str(60 * 60 * 24 * 14)))
 SESSION_SAVE_EVERY_REQUEST = False
 

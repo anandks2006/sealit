@@ -45,8 +45,8 @@ ALLOWED_TRANSITIONS = {
     ProcessingStatus.RECEIVED: {ProcessingStatus.PROCESSING, ProcessingStatus.DUPLICATE, ProcessingStatus.REJECTED},
     # PROCESSING -> RECEIVED exists solely for stale-job reclaim by the worker.
     ProcessingStatus.PROCESSING: {ProcessingStatus.NEEDS_REVIEW, ProcessingStatus.FAILED, ProcessingStatus.DUPLICATE, ProcessingStatus.RECEIVED},
-    ProcessingStatus.NEEDS_REVIEW: {ProcessingStatus.ACCEPTED, ProcessingStatus.REJECTED, ProcessingStatus.PROCESSING},
-    ProcessingStatus.FAILED: {ProcessingStatus.PROCESSING, ProcessingStatus.REJECTED, ProcessingStatus.NEEDS_REVIEW},
+    ProcessingStatus.NEEDS_REVIEW: {ProcessingStatus.ACCEPTED, ProcessingStatus.REJECTED, ProcessingStatus.PROCESSING, ProcessingStatus.RECEIVED},
+    ProcessingStatus.FAILED: {ProcessingStatus.PROCESSING, ProcessingStatus.REJECTED, ProcessingStatus.NEEDS_REVIEW, ProcessingStatus.RECEIVED},
     ProcessingStatus.ACCEPTED: {ProcessingStatus.REJECTED},
     ProcessingStatus.REJECTED: {ProcessingStatus.PROCESSING},
     ProcessingStatus.DUPLICATE: set(),
@@ -103,8 +103,17 @@ class EvidenceItem(models.Model):
             raise ValidationError(
                 f"Evidence cannot move from {self.processing_status} to {target}."
             )
+        # Compare-and-swap: only succeeds if nobody moved the item since we
+        # read it, so two workers can never both claim the same RECEIVED item.
+        now = timezone.now()
+        won = EvidenceItem.objects.filter(pk=self.pk, processing_status=self.processing_status).update(
+            processing_status=target, updated_at=now
+        )
+        if not won:
+            self.refresh_from_db(fields=["processing_status"])
+            raise ValidationError("This evidence was changed by someone else. Reload and try again.")
         self.processing_status = target
-        self.save(update_fields=["processing_status", "updated_at"])
+        self.updated_at = now
 
     def latest_extraction(self):
         return self.extractions.order_by("-created_at", "-id").first()

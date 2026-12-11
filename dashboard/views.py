@@ -41,11 +41,23 @@ def home(request):
             active_count += 1
     expiring.sort(key=lambda w: w.end_date)
 
-    missing = []
-    for product in active_products.prefetch_related("identifiers", "purchase_items")[:50]:
-        gaps = product.missing_information()
-        if gaps:
-            missing.append((product, gaps))
+    # Filter in SQL so the count covers every product, not just the first page.
+    from django.db.models import Exists, OuterRef, Q
+
+    from products.models import ProductIdentifier
+    from purchases.models import PurchaseItem
+
+    incomplete = active_products.annotate(
+        has_identifier=Exists(ProductIdentifier.objects.filter(product=OuterRef("pk"))),
+        has_purchase=Exists(PurchaseItem.objects.filter(product=OuterRef("pk"))),
+    ).filter(
+        Q(has_identifier=False) | Q(has_purchase=False) | Q(acquisition_date__isnull=True) | Q(category__isnull=True)
+    )
+    missing_count = incomplete.count()
+    missing = [
+        (product, product.missing_information())
+        for product in incomplete.prefetch_related("identifiers", "purchase_items")[:8]
+    ]
 
     context = {
         "total_products": active_products.count(),
@@ -54,8 +66,8 @@ def home(request):
         "expiring_warranties": expiring,
         "expired_warranties": expired_count,
         "unknown_warranties": status_counts.get(WarrantyStatus.UNKNOWN, 0),
-        "missing_products": missing[:8],
-        "missing_count": len(missing),
+        "missing_products": missing,
+        "missing_count": missing_count,
         "recent_products": active_products.order_by("-created_at")[:6],
         "recent_services": ServiceRecord.objects.filter(product__owner=user).select_related("product")[:6],
         "recent_evidence": EvidenceItem.objects.filter(owner=user)[:6],

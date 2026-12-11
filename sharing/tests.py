@@ -104,6 +104,10 @@ class ShareLinkTests(TestCase):
         response = self.client.get(reverse("sharing:public_link_file", args=[raw2, attachment.pk]))
         self.assertEqual(response.status_code, 200)
 
+        # owner later un-associates the document from the product: the old link must stop serving it
+        EvidenceAssociation.objects.filter(evidence_item=evidence).delete()
+        self.assertEqual(self.client.get(reverse("sharing:public_link_file", args=[raw2, attachment.pk])).status_code, 404)
+
 
 class RegisteredShareTests(TestCase):
     def setUp(self):

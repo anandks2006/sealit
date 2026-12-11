@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ item.title|default:"Evidence" }}{% endblock %}
+{% block head %}{% if item.processing_status == "RECEIVED" or item.processing_status == "PROCESSING" %}{% if queued_async %}<meta http-equiv="refresh" content="5">{% endif %}{% endif %}{% endblock %}
 {% block content %}
 <p class="small"><a href="{% url 'evidence:list' %}">← Evidence Inbox</a></p>
 <h1>{{ item.title|default:"Evidence" }}</h1>
