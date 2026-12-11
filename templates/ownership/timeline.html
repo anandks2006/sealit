@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Ownership — {{ product.name }}{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'ownership:list' %}">← Ownership history</a> · <a href="{% url 'products:detail' product.pk %}">{{ product.name }}</a></p>
+<h1>Ownership timeline</h1>
+{% if events %}
+<ul class="timeline">
+  {% for e in events %}
+  <li><strong>{{ e.event_date }}</strong> · {{ e.get_event_type_display }}<br>
+    <span class="muted">{{ e.previous_owner_description|default:"—" }} → {{ e.new_owner_description|default:"—" }}</span><br>
+    <span class="small">{{ e.description }}</span> <span class="pill">{{ e.get_confirmation_status_display }}</span></li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted">No ownership events recorded for this product yet.</p>{% endif %}
+<p><a class="btn" href="{% url 'ownership:create' %}?product={{ product.pk }}">Record event</a></p>
+{% endblock %}

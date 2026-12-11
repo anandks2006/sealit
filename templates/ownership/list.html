@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Ownership History{% endblock %}
+{% block content %}
+<h1>Ownership history</h1>
+<p class="muted">Gifts, inheritance and transfers — recorded chronologically and never overwritten. Previous owners don’t need a Sealit account.</p>
+{% if pending_received %}
+<div class="card">
+  <h2>Transfers to you — awaiting your decision</h2>
+  <ul>
+  {% for e in pending_received %}
+    <li><strong>{{ e.product.name }}</strong> from {{ e.recorded_by.email }} · {{ e.event_date }} · {{ e.get_event_type_display }}
+      <form class="inline-form" method="post" action="{% url 'ownership:transfer_accept' e.pk %}" onsubmit="return confirm('Accept this product? It and its full history move to your account.');">{% csrf_token %}<button class="btn btn-sm" type="submit">Accept transfer</button></form>
+      <form class="inline-form" method="post" action="{% url 'ownership:transfer_reject' e.pk %}">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Reject</button></form>
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if pending_sent %}
+<div class="card">
+  <h2>Transfers you sent — awaiting acceptance</h2>
+  <ul>
+  {% for e in pending_sent %}
+    <li><strong>{{ e.product.name }}</strong> → {{ e.transfer_recipient.email }} · sent {{ e.created_at|date:"Y-m-d" }}
+      <form class="inline-form" method="post" action="{% url 'ownership:transfer_cancel' e.pk %}">{% csrf_token %}<button class="btn btn-ghost btn-sm" type="submit">Cancel transfer</button></form>
+    </li>
+  {% endfor %}
+  </ul>
+  <p class="small muted">The product stays in your account until the recipient accepts.</p>
+</div>
+{% endif %}
+
+<form class="searchbar" method="get" role="search">
+  <select name="product" aria-label="Product" onchange="this.form.submit()">
+    <option value="">All products</option>
+    {% for p in products %}<option value="{{ p.pk }}" {% if selected_product == p.pk|stringformat:'s' %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+  </select>
+  <a class="btn btn-ghost" href="{% url 'ownership:create' %}">Record ownership event</a>
+</form>
+{% if events %}
+<div class="table-wrap"><table class="list">
+  <thead><tr><th>Date</th><th>Product</th><th>Event</th><th>From → To (as recorded)</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for e in events %}
+  <tr>
+    <td>{{ e.event_date }}</td>
+    <td><a href="{% url 'ownership:timeline' e.product.pk %}">{{ e.product.name }}</a></td>
+    <td>{{ e.get_event_type_display }}</td>
+    <td class="small">{{ e.previous_owner_description|default:"—" }} → {{ e.new_owner_description|default:"—" }}</td>
+    <td class="small">{{ e.get_confirmation_status_display }}{% if e.transfer_status != "NONE" %}<br><span class="pill">{{ e.get_transfer_status_display }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<div class="empty"><h2 class="serif">No ownership events recorded</h2><p>When you receive, gift or transfer a product, record it here — history stays intact.</p><p><a class="btn" href="{% url 'ownership:create' %}">Record event</a></p></div>
+{% endif %}
+{% endblock %}

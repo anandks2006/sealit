@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="muted">This appends to the product’s history — earlier events are never erased.</p>
+<div class="card" style="max-width:680px">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_product">Product</label>{{ form.product }}{{ form.product.errors }}
+    <div class="form-row">
+      <div><label for="id_event_type">Event type</label>{{ form.event_type }}</div>
+      <div><label for="id_event_date">Event date</label>{{ form.event_date }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_previous_owner_description">Previous owner (as recorded)</label>{{ form.previous_owner_description }}</div>
+      <div><label for="id_new_owner_description">New owner (as recorded)</label>{{ form.new_owner_description }}</div>
+    </div>
+    <label for="id_description">Description</label>{{ form.description }}
+    <label for="id_confirmation_status">How sure are we?</label>{{ form.confirmation_status }}
+    <div class="helptext">User-recorded events are yours to assert — Sealit does not independently verify ownership.</div>
+    <hr class="sep">
+    <div class="checkbox-line">{{ form.transfer_product }}<label for="id_transfer_product" style="margin:0">{{ form.transfer_product.label }}</label></div>
+    <label for="id_transfer_recipient_email">{{ form.transfer_recipient_email.label }}</label>{{ form.transfer_recipient_email }}{{ form.transfer_recipient_email.errors }}
+    <div class="helptext">{{ form.transfer_recipient_email.help_text }} {{ form.transfer_product.help_text }}</div>
+    <div class="actions">
+      <button class="btn" type="submit">Record event</button>
+      <a class="btn btn-ghost" href="{% url 'ownership:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
