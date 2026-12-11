@@ -37,6 +37,7 @@
 
 <div class="card">
   <h2 style="margin-top:0">Message to support</h2>
+  <label for="claim-message" class="sr-only">Message to support</label>
   <textarea id="claim-message" rows="8" style="width:100%">{{ message }}</textarea>
   <p class="actions"><button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('claim-message').value);this.textContent='Copied'">Copy message</button>
     <button class="btn btn-ghost" type="button" onclick="window.print()">Print</button>

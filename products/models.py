@@ -79,6 +79,15 @@ class Product(models.Model):
         self.archived_at = None
         self.save(update_fields=["current_status", "archived_at", "updated_at"])
 
+    def coverage_warranty(self):
+        """The warranty worth showing on a card: latest-ending non-cancelled one.
+        Uses .all() so prefetch_related("warranties") avoids a query per product."""
+        live = [w for w in self.warranties.all() if not w.cancelled]
+        dated = [w for w in live if w.end_date]
+        if dated:
+            return max(dated, key=lambda w: w.end_date)
+        return live[0] if live else None
+
     def missing_information(self):
         """Fields the dashboard treats as 'important missing information'."""
         missing = []

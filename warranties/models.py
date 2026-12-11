@@ -82,6 +82,30 @@ class Warranty(models.Model):
             return WarrantyStatus.EXPIRING_SOON
         return WarrantyStatus.ACTIVE
 
+    def meter(self, today=None):
+        """Data for the coverage bar: how much of the term is used up.
+
+        state: ok | warn | bad | info | off | unknown (drives colour AND text,
+        never colour alone). percent is the elapsed share of the term.
+        """
+        today = today or timezone.localdate()
+        if self.cancelled:
+            return {"state": "off", "percent": 0, "label": "Cancelled"}
+        if self.end_date is None:
+            return {"state": "unknown", "percent": 100, "label": "End date unknown"}
+        days = (self.end_date - today).days
+        if days < 0:
+            return {"state": "bad", "percent": 100, "label": f"Ended {-days} day{'s' if days != -1 else ''} ago"}
+        if self.start_date and self.start_date > today:
+            until = (self.start_date - today).days
+            return {"state": "info", "percent": 0, "label": f"Starts in {until} day{'s' if until != 1 else ''}"}
+        if self.start_date and self.end_date > self.start_date:
+            percent = round(100 * (today - self.start_date).days / (self.end_date - self.start_date).days)
+        else:
+            percent = 100 - min(days, 365) * 100 // 365
+        label = "Ends today" if days == 0 else f"{days} day{'s' if days != 1 else ''} left"
+        return {"state": "warn" if days <= EXPIRING_SOON_DAYS else "ok", "percent": max(0, min(100, percent)), "label": label}
+
     @property
     def effective_status_label(self):
         """Human label for the calculated status (for templates/pills)."""

@@ -87,8 +87,15 @@ def home(request):
                           "text": f"{unprotected_count} product{'s' if unprotected_count != 1 else ''} with no warranty recorded",
                           "action": "Fix"})
 
+    live = [w for w in warranties if w.effective_status in (
+        WarrantyStatus.ACTIVE, WarrantyStatus.EXPIRING_SOON, WarrantyStatus.CLAIM_SUBMITTED,
+        WarrantyStatus.CLAIM_IN_PROGRESS, WarrantyStatus.CLAIM_RESOLVED)]
+    live.sort(key=lambda w: w.end_date)
+
     context = {
         "attention": attention,
+        "coverage_soonest": live[:5],
+        "covered_count": len(live),
         "total_products": active_products.count(),
         "by_category": by_category,
         "active_warranties": active_count,

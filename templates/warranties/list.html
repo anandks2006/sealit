@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Warranties{% endblock %}
 {% block content %}
-<h1>Warranty centre</h1>
-<p class="muted">Status is calculated from coverage dates and claim state — “unknown” is shown honestly when dates are missing. Sealit does not independently verify coverage.</p>
+<div class="page-head">
+  <div><p class="eyebrow">Coverage</p><h1>Warranties</h1>
+    <p class="muted">Status is worked out from the dates and claims you record. Unknown dates are shown as unknown — never as expired. Sealit doesn’t verify coverage with the provider.</p></div>
+  <a class="btn" href="{% url 'warranties:create' %}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Add warranty</a>
+</div>
 
 <form class="searchbar" method="get" role="search">
   <input type="search" name="q" value="{{ q }}" placeholder="Provider, reference or product…" aria-label="Search warranties">
@@ -14,27 +17,25 @@
     <option value="">Any coverage type</option>
     {% for value, label in coverage_types %}<option value="{{ value }}" {% if request.GET.type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
-  <button class="btn" type="submit">Filter</button>
-  <a class="btn btn-ghost" href="{% url 'warranties:create' %}">Add warranty</a>
+  <button class="btn btn-ghost" type="submit">Filter</button>
 </form>
 
 {% if page.object_list %}
-<div class="table-wrap"><table class="list">
-  <thead><tr><th>Product</th><th>Coverage</th><th>Provider</th><th>Dates</th><th>Status</th></tr></thead>
-  <tbody>
+<ul class="item-list">
   {% for w in page %}
-  <tr>
-    <td><a href="{% url 'products:detail' w.product.pk %}">{{ w.product.name }}</a></td>
-    <td><a href="{% url 'warranties:detail' w.pk %}">{{ w.get_coverage_type_display }}</a>{% if w.reference_number %}<br><span class="small muted">ref {{ w.reference_number }}</span>{% endif %}</td>
-    <td>{{ w.provider|default:"—" }}</td>
-    <td class="small">{{ w.start_date|default:"start unknown" }} → {{ w.end_date|default:"end unknown" }}</td>
-    <td><span class="pill {% if w.effective_status == 'ACTIVE' %}pill-active{% elif w.effective_status == 'EXPIRING_SOON' %}pill-warn{% elif w.effective_status == 'EXPIRED' %}pill-bad{% endif %}">{{ w.effective_status_label }}</span></td>
-  </tr>
+  <li class="item">
+    <span class="thumb" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span>
+    <div class="item-main">
+      <a class="item-title" href="{% url 'warranties:detail' w.pk %}">{{ w.product.name }}</a>
+      <span class="item-sub">{{ w.get_coverage_type_display }}{% if w.provider %} · {{ w.provider }}{% endif %}{% if w.reference_number %} · ref {{ w.reference_number }}{% endif %}</span>
+    </div>
+    {% include "partials/coverage.html" with w=w %}
+    <div class="item-side">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}</div>
+  </li>
   {% endfor %}
-  </tbody>
-</table></div>
+</ul>
 {% include "partials/pagination.html" %}
 {% else %}
-<div class="empty"><h2 class="serif">No warranty records match</h2><p>Add coverage for a product — or clear the filters.</p><p><a class="btn" href="{% url 'warranties:create' %}">Add warranty</a></p></div>
+<div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg><h2>No warranty records match</h2><p>Add coverage for a product — or clear the filters.</p><p><a class="btn" href="{% url 'warranties:create' %}">Add warranty</a></p></div>
 {% endif %}
 {% endblock %}

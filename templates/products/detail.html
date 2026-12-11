@@ -1,20 +1,22 @@
 {% extends "base.html" %}
 {% block title %}{{ product.name }}{% endblock %}
 {% block content %}
-<p class="small"><a href="{% url 'products:list' %}">← My Products</a></p>
-<h1>{{ product.name }}</h1>
-<p class="muted">
-  {% if product.brand %}{{ product.brand }} {% endif %}{% if product.model %}{{ product.model }}{% endif %}
-  · <span class="pill pill-active">{{ product.get_current_status_display }}</span>
-  {% if product.is_archived %}<span class="pill">Archived {{ product.archived_at|date:"Y-m-d" }}</span>{% endif %}
-</p>
+<p class="small"><a href="{% url 'products:list' %}">← Products</a></p>
+<div class="hero">
+  {% if product.image %}<img class="product-thumb" style="width:84px;height:84px" src="{% url 'products:photo' product.pk %}" alt="Photograph of {{ product.name }}">{% else %}<span class="thumb" aria-hidden="true" style="width:84px;height:84px"><svg class="icon" style="width:2.2rem;height:2.2rem"><use href="#i-box"/></svg></span>{% endif %}
+  <div>
+    <h1>{{ product.name }}</h1>
+    <p class="muted" style="margin:0">{% if product.brand %}{{ product.brand }} {% endif %}{% if product.model %}{{ product.model }}{% endif %}
+      {% if product.is_archived %}<span class="pill pill-muted">Archived {{ product.archived_at|date:"j M Y" }}</span>{% else %}<span class="pill pill-active">{{ product.get_current_status_display }}</span>{% endif %}</p>
+  </div>
+</div>
 
 <div class="actions">
-  <a class="btn" href="{% url 'products:claim_kit' product.pk %}">Claim kit</a>
-  <a class="btn btn-ghost" href="{% url 'passports:page' product.pk %}">View passport</a>
+  <a class="btn" href="{% url 'products:claim_kit' product.pk %}"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Claim kit</a>
+  <a class="btn btn-ghost" href="{% url 'passports:page' product.pk %}"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Passport</a>
   <a class="btn btn-ghost" href="{% url 'passports:pdf' product.pk %}">Export PDF…</a>
-  <a class="btn btn-ghost" href="{% url 'sharing:manage' %}?product={{ product.pk }}">Share…</a>
-  <a class="btn btn-ghost" href="{% url 'products:edit' product.pk %}">Edit details</a>
+  <a class="btn btn-ghost" href="{% url 'sharing:manage' %}?product={{ product.pk }}"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share…</a>
+  <a class="btn btn-ghost" href="{% url 'products:edit' product.pk %}">Edit</a>
   {% if product.is_archived %}
   <form class="inline-form" method="post" action="{% url 'products:restore' product.pk %}">{% csrf_token %}<button class="btn btn-ghost" type="submit">Restore</button></form>
   {% else %}
@@ -23,8 +25,21 @@
 </div>
 
 {% if missing %}
-<div class="msg msg-warning">Still missing: {{ missing|join:", " }}. That’s fine — add what you know, when you know it.</div>
+<div class="msg msg-warning"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg><span>Still missing: {{ missing|join:", " }}. That’s fine — add what you know, when you know it.</span></div>
 {% endif %}
+
+<div class="card">
+  <div class="card-head"><h2>Coverage</h2><a class="btn btn-ghost btn-sm" href="{% url 'warranties:create' %}?product={{ product.pk }}">Add warranty</a></div>
+  {% if warranties %}
+    {% for w in warranties %}
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:var(--s4);align-items:center;padding:var(--s2) 0;{% if not forloop.first %}border-top:1px solid var(--border){% endif %}">
+      <div><a class="item-title" href="{% url 'warranties:detail' w.pk %}">{{ w.get_coverage_type_display }}</a>
+        <span class="item-sub">{{ w.provider|default:"provider not recorded" }}</span></div>
+      <div style="display:flex;gap:var(--s3);align-items:center">{% include "partials/status_pill.html" with s=w.effective_status label=w.effective_status_label %}{% include "partials/coverage.html" with w=w %}</div>
+    </div>
+    {% endfor %}
+  {% else %}<p class="muted" style="margin:0">No coverage recorded yet.</p>{% endif %}
+</div>
 
 <div class="grid-2">
   <div class="card">
@@ -80,21 +95,6 @@
 
 <div class="grid-2">
   <div class="card">
-    <h2>Warranty &amp; coverage</h2>
-    {% if warranties %}
-    <ul>
-      {% for w in warranties %}
-      <li><a href="{% url 'warranties:detail' w.pk %}">{{ w.get_coverage_type_display }}</a> — {{ w.provider|default:"provider not recorded" }}
-        <span class="pill {% if w.effective_status == 'ACTIVE' %}pill-active{% elif w.effective_status == 'EXPIRING_SOON' %}pill-warn{% elif w.effective_status == 'EXPIRED' %}pill-bad{% endif %}">{{ w.effective_status_label }}</span>
-        {% if w.end_date %}ends {{ w.end_date }}{% else %}<span class="not-recorded">end date unknown</span>{% endif %}
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}<p class="muted">No coverage recorded.</p>{% endif %}
-    <p><a class="btn btn-ghost btn-sm" href="{% url 'warranties:create' %}?product={{ product.pk }}">Add warranty</a></p>
-  </div>
-
-  <div class="card">
     <h2>Service history</h2>
     {% if services %}
     <ul>
@@ -103,21 +103,21 @@
     {% else %}<p class="muted">No repairs or maintenance recorded.</p>{% endif %}
     <p><a class="btn btn-ghost btn-sm" href="{% url 'servicing:create' %}?product={{ product.pk }}">Add service record</a></p>
   </div>
-</div>
-
-<div class="card">
-  <h2>Ownership history</h2>
-  {% if ownership_events %}
-  <ul class="timeline">
-    {% for e in ownership_events %}
-    <li><strong>{{ e.event_date }}</strong> · {{ e.get_event_type_display }}
-      {% if e.previous_owner_description %}from {{ e.previous_owner_description }}{% endif %}
-      {% if e.new_owner_description %}→ {{ e.new_owner_description }}{% endif %}
-      <br><span class="small muted">{{ e.confirmation_status }} · {{ e.description }}</span></li>
-    {% endfor %}
-  </ul>
-  {% else %}<p class="muted">No ownership events recorded yet. The current owner on record is you.</p>{% endif %}
-  <p><a class="btn btn-ghost btn-sm" href="{% url 'ownership:create' %}?product={{ product.pk }}">Record ownership event</a></p>
+  <div class="card">
+    <h2>Ownership history</h2>
+    {% if ownership_events %}
+    <ul class="timeline">
+      {% for e in ownership_events %}
+      <li><strong>{{ e.event_date }}</strong> · {{ e.get_event_type_display }}
+        {% if e.previous_owner_description %}from {{ e.previous_owner_description }}{% endif %}
+        {% if e.new_owner_description %}→ {{ e.new_owner_description }}{% endif %}
+        <br><span class="small muted">{{ e.confirmation_status }} · {{ e.description }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No ownership events recorded yet. The current owner on record is you.</p>{% endif %}
+    <p><a class="btn btn-ghost btn-sm" href="{% url 'ownership:create' %}?product={{ product.pk }}">Record ownership event</a></p>
+  </div>
+  </div>
 </div>
 
 <div class="grid-2">

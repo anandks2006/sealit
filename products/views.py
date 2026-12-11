@@ -19,7 +19,7 @@ def owned_product(request, pk):
 
 @login_required
 def product_list(request):
-    products = Product.objects.filter(owner=request.user).select_related("category").prefetch_related("identifiers")
+    products = Product.objects.filter(owner=request.user).select_related("category").prefetch_related("identifiers", "warranties")
     q = request.GET.get("q", "").strip()
     category = request.GET.get("category", "")
     status = request.GET.get("status", "")

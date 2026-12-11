@@ -64,7 +64,7 @@ Defects found by review and fixed, each with a regression test (`python manage.p
 - **Today dashboard**: scan/upload call-to-action and a "Needs your attention" list (warranties ending soon, receipts to review, transfers offered to you, products with no warranty) ahead of the statistics.
 - **Claim kit** (`/products/<id>/claim-kit/`): coverage, reference, claim contact, serial, purchase date, service history, downloadable documents and a copy-ready support message.
 - **Transfers carry documents**: non-financial documents are copied to the buyer as files they own (seller's originals untouched); financial evidence/costs/purchase links stay with the seller.
-- Not done: the visual redesign (templates and CSS unchanged apart from the new dashboard blocks); warranty length extraction is regex-only and untested on real receipts.
+- UI redesign done for shell, dashboard, products, warranties, evidence list, auth, passport, claim kit (static/css/app.css, partials/icons.html). Not restyled: evidence detail/create/camera, purchases, service, ownership, sharing manage, settings, Gmail, password reset, forms (global CSS only). Warranty length extraction is regex-only and untested on real receipts.
 
 ### Known defects
 None known from the test suite. Defects found during development (multiple-upload widget, migration-serializable upload callables, seed-migration slugs, deskew dtype, extension spoofing detection) were fixed and are regression-tested.

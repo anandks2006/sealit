@@ -1,62 +1,74 @@
-{% load static %}
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#1f2f2b">
   {% block head %}{% endblock %}
   <title>{% block title %}Sealit{% endblock %} · Sealit</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="manifest" href="{% static 'manifest.webmanifest' %}">
-  <meta name="theme-color" content="#0e6b5c">
-  <meta name="color-scheme" content="light">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon-180.png' %}">
 </head>
 <body>
+{% include "partials/icons.html" %}
+<a class="skip-link" href="#main">Skip to content</a>
+{% block body %}
+{% with ns=request.resolver_match.namespace %}
 {% if user.is_authenticated %}
-<div class="layout">
+<div class="app">
   <aside class="sidebar">
     <a class="brand" href="{% url 'dashboard:home' %}">
-      <span class="seal" aria-hidden="true">S</span>
-      <span>
-        <span class="brand-name">Sealit</span><br>
-        <span class="brand-sub">Product ownership registry</span>
-      </span>
+      <svg class="icon icon-seal" aria-hidden="true"><use href="#i-seal"/></svg>
+      <span><span class="brand-name">Sealit</span><span class="brand-sub">Your products, on record</span></span>
     </a>
     <nav class="nav" aria-label="Main">
-      <a href="{% url 'dashboard:home' %}">Dashboard</a>
-      <a href="{% url 'products:list' %}">My Products</a>
-      <a href="{% url 'evidence:list' %}">Evidence Inbox</a>
-      <a href="{% url 'purchases:list' %}">Purchases</a>
-      <a href="{% url 'warranties:list' %}">Warranties</a>
-      <a href="{% url 'servicing:list' %}">Service History</a>
-      <a href="{% url 'ownership:list' %}">Ownership History</a>
-      <a href="{% url 'sharing:manage' %}">Shared Passports</a>
-      <a href="{% url 'integrations:status' %}">Gmail</a>
-      <a href="{% url 'notifications:list' %}">Notifications
-        {% if unread_notification_count %}<span class="badge">{{ unread_notification_count }}</span>{% endif %}
-      </a>
-      <a href="{% url 'accounts:profile' %}">Settings</a>
+      <div class="nav-group">
+        <a href="{% url 'dashboard:home' %}" {% if ns == 'dashboard' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Today</a>
+        <a href="{% url 'products:list' %}" {% if ns == 'products' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Products</a>
+        <a href="{% url 'warranties:list' %}" {% if ns == 'warranties' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Warranties</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Documents</div>
+        <a href="{% url 'evidence:list' %}" {% if ns == 'evidence' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Evidence inbox</a>
+        <a href="{% url 'purchases:list' %}" {% if ns == 'purchases' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Purchases</a>
+        <a href="{% url 'integrations:status' %}" {% if ns == 'integrations' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>Gmail import</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">History &amp; sharing</div>
+        <a href="{% url 'servicing:list' %}" {% if ns == 'servicing' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg>Service history</a>
+        <a href="{% url 'ownership:list' %}" {% if ns == 'ownership' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>Ownership</a>
+        <a href="{% url 'sharing:manage' %}" {% if ns == 'sharing' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Shared passports</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Account</div>
+        <a href="{% url 'notifications:list' %}" {% if ns == 'notifications' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notifications{% if unread_notification_count %}<span class="badge">{{ unread_notification_count }}<span class="sr-only"> unread</span></span>{% endif %}</a>
+        <a href="{% url 'accounts:profile' %}" {% if ns == 'accounts' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</a>
+      </div>
     </nav>
     <div class="sidebar-user">
-      Signed in as {{ user.get_display_name }}<br>
+      <strong>{{ user.get_display_name }}</strong>
       <span class="small">{{ user.email }}</span>
-      <form method="post" action="{% url 'accounts:logout' %}">
-        {% csrf_token %}
-        <button type="submit">Log out</button>
-      </form>
+      <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Log out</button></form>
     </div>
   </aside>
-  <main class="main">
+
+  <div class="topbar">
+    <a class="brand" href="{% url 'dashboard:home' %}"><svg class="icon icon-seal" aria-hidden="true"><use href="#i-seal"/></svg><span class="brand-name">Sealit</span></a>
+    <a class="small" style="color:var(--nav-text)" href="{% url 'notifications:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="sr-only">Notifications</span>{% if unread_notification_count %} <span class="badge">{{ unread_notification_count }}</span>{% endif %}</a>
+  </div>
+
+  <main class="main" id="main">
+    <div class="container">
 {% else %}
-<div class="layout"><main class="main">
-  <p><a class="brand" href="{% url 'accounts:login' %}" style="color:var(--ink)">
-    <span class="seal" aria-hidden="true">S</span>
-    <span><span class="brand-name">Sealit</span><br><span class="brand-sub" style="color:var(--muted)">One record for every product you own</span></span>
-  </a></p>
+<div class="app no-nav">
+  <main class="main" id="main">
+    <div class="container">
+      <p><a class="brand" href="{% url 'accounts:login' %}" style="color:var(--text)"><svg class="icon icon-seal" style="color:var(--wax);--seal-ring:var(--surface)" aria-hidden="true"><use href="#i-seal"/></svg><span class="brand-name">Sealit</span></a></p>
 {% endif %}
 
 {% for message in messages %}
@@ -64,8 +76,31 @@
 {% endfor %}
 
 {% block content %}{% endblock %}
-<footer class="site-footer">Sealit — your product registry. Your documents stay on this server; OCR runs locally.</footer>
-</main></div>
+    </div>
+    <footer class="site-footer"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Your documents stay on this server. Text is read locally; nothing is sent to an outside service.</footer>
+  </main>
+</div>
+{% if user.is_authenticated %}
+<nav class="tabbar" aria-label="Primary">
+  <a href="{% url 'dashboard:home' %}" {% if ns == 'dashboard' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Today</a>
+  <a href="{% url 'products:list' %}" {% if ns == 'products' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg>Products</a>
+  <a class="scan" href="{% url 'evidence:camera' %}" aria-label="Scan a receipt"><span class="fab"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg></span></a>
+  <a href="{% url 'warranties:list' %}" {% if ns == 'warranties' %}aria-current="page"{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Coverage</a>
+  <button type="button" popovertarget="more-sheet"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>More</button>
+</nav>
+<div id="more-sheet" popover>
+  <a href="{% url 'evidence:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-inbox"/></svg>Evidence inbox</a>
+  <a href="{% url 'purchases:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-receipt"/></svg>Purchases</a>
+  <a href="{% url 'servicing:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-wrench"/></svg>Service history</a>
+  <a href="{% url 'ownership:list' %}"><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg>Ownership</a>
+  <a href="{% url 'sharing:manage' %}"><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Shared passports</a>
+  <a href="{% url 'integrations:status' %}"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg>Gmail import</a>
+  <a href="{% url 'accounts:profile' %}"><svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg>Settings</a>
+  <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="link" type="submit"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Log out</button></form>
+</div>
+{% endif %}
+{% endwith %}
+{% endblock %}
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
