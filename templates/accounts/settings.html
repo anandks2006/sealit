@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted">Profile · security · Gmail · notifications · your data</p>
+
+<div class="card">
+  <h2>Profile</h2>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="form-row">
+      <div><label for="id_display_name">Display name</label>{{ form.display_name }}{{ form.display_name.errors }}</div>
+      <div><label for="id_preferred_currency">Preferred currency (3-letter code)</label>{{ form.preferred_currency }}{{ form.preferred_currency.errors }}</div>
+    </div>
+    <div class="form-row">
+      <div><label for="id_preferred_date_format">Preferred date format</label>{{ form.preferred_date_format }}</div>
+      <div><label for="id_timezone_name">Time zone</label>{{ form.timezone_name }}<div class="helptext">e.g. Europe/London, Asia/Kolkata</div></div>
+    </div>
+    <label for="id_profile_photo">Profile photograph (optional)</label>{{ form.profile_photo }}
+    <div class="checkbox-line">{{ form.email_notifications }}<label for="id_email_notifications" style="margin:0">Email me warranty reminders</label></div>
+    <label for="id_warranty_reminder_days">Warn me this many days before a warranty expires</label>{{ form.warranty_reminder_days }}
+    <div class="actions"><button class="btn" type="submit">Save profile</button></div>
+  </form>
+  <dl class="kv">
+    <dt>Email</dt><dd>{{ user.email }}</dd>
+    <dt>Account created</dt><dd>{{ user.created_at|date:"Y-m-d" }}</dd>
+    {% if user.profile_photo %}<dt>Photograph</dt><dd><img src="{% url 'accounts:avatar' %}" alt="Your profile photograph" style="max-width:120px;border-radius:8px"></dd>{% endif %}
+  </dl>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Security</h2>
+    {% if user.has_usable_password %}
+    <p><a class="btn btn-ghost" href="{% url 'accounts:password_change' %}">Change password</a></p>
+    {% else %}
+    <p><a class="btn btn-ghost" href="{% url 'accounts:set_password' %}">Set a Sealit password</a></p>
+    <p class="small muted">This account signs in with Google and has no password yet.</p>
+    {% endif %}
+    <p class="small muted">Passwords are hashed by Django. Share links and Gmail tokens are stored hashed/encrypted, never in plain text.</p>
+  </div>
+  <div class="card">
+    <h2>Gmail</h2>
+    {% if user.gmail_connection and user.gmail_connection.status == "CONNECTED" %}
+      <p>Connected as <strong>{{ user.gmail_connection.email_address|default:user.email }}</strong></p>
+    {% else %}
+      <p class="muted">Not connected.</p>
+    {% endif %}
+    <p><a class="btn btn-ghost" href="{% url 'integrations:status' %}">Manage Gmail connection</a></p>
+  </div>
+  <div class="card">
+    <h2>Your data</h2>
+    <p><a class="btn btn-ghost" href="{% url 'accounts:export' %}">Export my records (ZIP)</a></p>
+    <p class="small muted">Includes structured JSON for all records plus your original evidence files, with a manifest.</p>
+  </div>
+  <div class="card">
+    <h2>Delete account</h2>
+    <p class="small">This permanently deletes your account, products, evidence files and share links.</p>
+    <p><a class="btn btn-danger" href="{% url 'accounts:delete_account_page' %}">Delete my account…</a></p>
+  </div>
+</div>
+{% endblock %}

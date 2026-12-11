@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Delete account{% endblock %}
+{% block content %}
+<div class="auth-wrap">
+  <h1>Delete your account?</h1>
+  <div class="card">
+    <p>This deletes your account, all products, purchases, evidence (**including original files**), warranties, service and ownership records, and revokes every share link. This cannot be undone.</p>
+    <p class="muted">Tip: <a href="{% url 'accounts:export' %}">export your data first</a> if you might want it later.</p>
+    <form method="post" action="{% url 'accounts:delete_account' %}">
+      {% csrf_token %}
+      <label for="id_confirmation">Type DELETE to confirm</label>{{ form.confirmation }}{{ form.confirmation.errors }}
+      <div class="actions">
+        <button class="btn btn-danger" type="submit">Permanently delete my account</button>
+        <a class="btn btn-ghost" href="{% url 'accounts:profile' %}">Keep my account</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
