@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="muted">For {{ warranty.get_coverage_type_display }} · {{ warranty.product.name }}</p>
+<div class="card" style="max-width:640px">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_claim_reference">Claim reference</label>{{ form.claim_reference }}
+    <label for="id_submitted_at">Submitted at</label>{{ form.submitted_at }}
+    <label for="id_description">What happened?</label>{{ form.description }}
+    <label for="id_status">Claim status</label>{{ form.status }}
+    <label for="id_resolution">Resolution notes</label>{{ form.resolution }}
+    <div class="actions">
+      <button class="btn" type="submit">Save claim</button>
+      <a class="btn btn-ghost" href="{% url 'warranties:detail' warranty.pk %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card" style="max-width:720px">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <label for="id_product">Product</label>{{ form.product }}{{ form.product.errors }}
+    <div class="form-row">
+      <div><label for="id_provider">Provider</label>{{ form.provider }}</div>
+      <div><label for="id_coverage_type">Coverage type</label>{{ form.coverage_type }}</div>
+    </div>
+    <label for="id_reference_number">Reference number</label>{{ form.reference_number }}
+    <div class="form-row">
+      <div><label for="id_start_date">Start date</label>{{ form.start_date }}</div>
+      <div><label for="id_end_date">End date</label>{{ form.end_date }}{{ form.end_date.errors }}</div>
+    </div>
+    <label for="id_claim_contact">Claim contact</label>{{ form.claim_contact }}
+    <label for="id_terms">Terms</label>{{ form.terms }}
+    <label for="id_exclusions">Exclusions</label>{{ form.exclusions }}
+    <label for="id_status">Status</label>{{ form.status }}
+    <div class="helptext">{{ form.status.help_text }}</div>
+    <label for="id_notes">Notes</label>{{ form.notes }}
+    <div class="actions">
+      <button class="btn" type="submit">Save warranty</button>
+      <a class="btn btn-ghost" href="{% url 'warranties:list' %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

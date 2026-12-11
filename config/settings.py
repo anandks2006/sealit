@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "catalog",
     "products",
     "purchases",
+    "warranties",
     "audit",
 ]
 

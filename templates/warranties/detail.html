@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Warranty{% endblock %}
+{% block content %}
+<p class="small"><a href="{% url 'warranties:list' %}">← Warranty centre</a> · <a href="{% url 'products:detail' warranty.product.pk %}">{{ warranty.product.name }}</a></p>
+<h1>{{ warranty.get_coverage_type_display }}</h1>
+<p class="muted">{{ warranty.provider|default:"Provider not recorded" }}
+  <span class="pill {% if warranty.effective_status == 'ACTIVE' %}pill-active{% elif warranty.effective_status == 'EXPIRING_SOON' %}pill-warn{% elif warranty.effective_status == 'EXPIRED' %}pill-bad{% endif %}">{{ warranty.effective_status_label }}</span>
+  {% if remaining_days is not None %}<span class="small">· {{ remaining_days }} day(s) remaining</span>{% endif %}
+</p>
+<div class="actions">
+  <a class="btn btn-ghost" href="{% url 'warranties:edit' warranty.pk %}">Edit warranty</a>
+  <a class="btn btn-ghost" href="{% url 'warranties:claim_create' warranty.pk %}">Record a claim</a>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Coverage details</h2>
+    <dl class="kv">
+      <dt>Provider</dt><dd>{{ warranty.provider|default:"Not recorded" }}</dd>
+      <dt>Reference</dt><dd>{{ warranty.reference_number|default:"—" }}</dd>
+      <dt>Starts</dt><dd>{{ warranty.start_date|default:"Unknown" }}</dd>
+      <dt>Ends</dt><dd>{{ warranty.end_date|default:"Unknown (not the same as expired)" }}</dd>
+      <dt>Claim contact</dt><dd>{{ warranty.claim_contact|default:"—" }}</dd>
+    </dl>
+    {% if warranty.terms %}<h3>Terms</h3><p>{{ warranty.terms }}</p>{% endif %}
+    {% if warranty.exclusions %}<h3>Exclusions</h3><p>{{ warranty.exclusions }}</p>{% endif %}
+    {% if warranty.notes %}<h3>Notes</h3><p>{{ warranty.notes }}</p>{% endif %}
+    <p class="small muted">Status is calculated from these dates and any claims below. It is not an independent verification of coverage.</p>
+  </div>
+
+  <div class="card">
+    <h2>Claims</h2>
+    {% if claims %}
+    <ul>
+      {% for claim in claims %}
+      <li><strong>{{ claim.claim_reference|default:"Claim"|default:"Claim" }}</strong> · {{ claim.submitted_at|date:"Y-m-d" }} · <span class="pill">{{ claim.get_status_display }}</span>
+        <a href="{% url 'warranties:claim_edit' warranty.pk claim.pk %}">Edit</a>
+        {% if claim.description %}<br><span class="small">{{ claim.description }}</span>{% endif %}
+        {% if claim.resolution %}<br><span class="small muted">Resolution: {{ claim.resolution }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">No claims recorded.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Supporting documents</h2>
+  {% if evidence_links %}
+  <ul>{% for link in evidence_links %}<li><a href="{% url 'evidence:detail' link.evidence_item.pk %}">{{ link.evidence_item.get_evidence_type_display }}</a> — {{ link.evidence_item.title|default:"Evidence" }}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">None linked. Link warranty documents from the Evidence Inbox.</p>{% endif %}
+</div>
+{% endblock %}
