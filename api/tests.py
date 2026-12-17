@@ -138,6 +138,44 @@ class ApiPortedModulesTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(admin.get("/api/gmail/status/").json()["configured"])
 
+    def test_claim_kit_pdf_packet(self):
+        import io
+        from datetime import timedelta
+        from decimal import Decimal
+
+        from django.utils import timezone
+        from pypdf import PdfReader
+
+        from purchases.models import Purchase, PurchaseItem
+        from servicing.models import ServiceRecord
+        from warranties.models import Warranty
+
+        purchase = Purchase.objects.create(owner=self.u, retailer_name="TechWorld", invoice_number="INV-9",
+                                           purchase_date=timezone.localdate() - timedelta(days=30),
+                                           total="899.00", currency="USD")
+        PurchaseItem.objects.create(purchase=purchase, product=self.p, description="Camera",
+                                    quantity=1, unit_price=Decimal("899.00"))
+        Warranty.objects.create(product=self.p, provider="Canon Care", coverage_type="MANUFACTURER",
+                                reference_number="W-1", claim_contact="claims@canon.example",
+                                start_date=timezone.localdate() - timedelta(days=30),
+                                end_date=timezone.localdate() + timedelta(days=335))
+        ServiceRecord.objects.create(product=self.p, service_date=timezone.localdate() - timedelta(days=3),
+                                     service_type="REPAIR", provider="FixIt", work_performed="Replaced sensor")
+
+        response = self.c.get(
+            f"/api/products/{self.p.pk}/claim-kit.pdf?issue=Screen%20flickers")
+        self.assertEqual(response.status_code, 200)
+        body = b"".join(response.streaming_content)
+        self.assertTrue(body.startswith(b"%PDF"))
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(body)).pages)
+        self.assertIn("Canon Care", text)
+        self.assertIn("Screen flickers", text)
+        self.assertIn("INV-9", text)
+        self.assertIn("Replaced sensor", text)
+
+        other = Client(); other.login(username="n@x.com", password="pw-Aa1!xyz")
+        self.assertEqual(other.get(f"/api/products/{self.p.pk}/claim-kit.pdf").status_code, 404)
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")

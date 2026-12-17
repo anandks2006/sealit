@@ -20,6 +20,7 @@ urlpatterns = [
     path("products/<int:pk>/restore/", views.product_archive, {"action": "restore"}),
     path("products/<int:pk>/passport/", views.passport_data),
     path("products/<int:pk>/passport.pdf", views.passport_pdf),
+    path("products/<int:pk>/claim-kit.pdf", views.claim_kit_pdf),
     # purchases / warranties / service / ownership
     path("purchases/", views.purchases),
     path("purchases/<int:pk>/", views.purchase_detail),

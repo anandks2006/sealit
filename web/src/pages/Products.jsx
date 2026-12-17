@@ -65,6 +65,8 @@ export function ProductDetail() {
   const { id } = useParams()
   const nav = useNavigate()
   const { data, error } = useFetch(`products/${id}/`)
+  const [kitWarranty, setKitWarranty] = useState('')
+  const [kitIssue, setKitIssue] = useState('')
   if (error) return <p className="err">{error.message} <Link to="/products">Back</Link></p>
   if (!data) return <div className="skeleton" />
   return (
@@ -87,9 +89,25 @@ export function ProductDetail() {
           {data.identifiers.map((i) => <div key={i.value} className="kv"><span>{i.type}</span><b>{i.value}</b></div>)}
           {data.acquired && <div className="kv"><span>Acquired</span><b>{data.acquired}</b></div>}
           {data.missing.map((m) => <p key={m} className="hint">△ {m}</p>)}
-          <a className="classic" href={`/products/${data.id}/`}>Edit in classic view →</a>
+          <Link className="classic" to={`/products/${data.id}/passport`}>Open digital passport →</Link>
         </Glass>
       </div>
+      <Glass variants={item} style={{ marginTop: '1rem' }}>
+        <h2>Warranty claim kit</h2>
+        <p className="muted small">One-tap packet for the provider: claim letter + invoice + warranty + service history + supporting documents.</p>
+        <label>Warranty
+          <select value={kitWarranty} onChange={(e) => setKitWarranty(e.target.value)}>
+            <option value="">Latest active coverage</option>
+            {data.warranties.map((w) => <option key={w.id} value={w.id}>{w.provider} — until {w.end_date || 'unknown'}</option>)}
+          </select>
+        </label>
+        <label>What's wrong? (goes in the letter)<input value={kitIssue} onChange={(e) => setKitIssue(e.target.value)} placeholder="e.g. Screen flickers, battery swells" /></label>
+        <div style={{ marginTop: '.6rem' }}>
+          <a className="btn primary" href={`/api/products/${data.id}/claim-kit.pdf?${new URLSearchParams({ warranty_id: kitWarranty, issue: kitIssue })}`}>
+            <span className="btn-in">Download claim kit (PDF)</span>
+          </a>
+        </div>
+      </Glass>
     </motion.div>
   )
 }

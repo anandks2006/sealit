@@ -746,6 +746,29 @@ def passport_data(request, pk):
 
 @api
 @require_GET
+def claim_kit_pdf(request, pk):
+    from django.core.exceptions import ValidationError as _VE  # noqa: F401
+
+    from passports.claim_kit import generate_claim_kit_pdf
+    from warranties.models import Warranty, WarrantyClaim
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    warranty = None
+    if request.GET.get("warranty_id"):
+        warranty = Warranty.objects.filter(pk=request.GET["warranty_id"], product=product).first()
+    claim = None
+    if request.GET.get("claim_id"):
+        claim = WarrantyClaim.objects.filter(pk=request.GET["claim_id"], product=product).first()
+    buffer = generate_claim_kit_pdf(
+        product, warranty=warranty, claim=claim,
+        issue=str(request.GET.get("issue", ""))[:500])
+    return FileResponse(buffer, as_attachment=True, filename=f"claim-kit-{pk}.pdf", content_type="application/pdf")
+
+
+@api
+@require_GET
 def passport_pdf(request, pk):
     from passports.pdf import generate_passport_pdf
     from passports.sections import SECTION_KEYS
