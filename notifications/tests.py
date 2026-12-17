@@ -50,15 +50,15 @@ class ReminderTests(TestCase):
             self.assertEqual(len(mail.outbox), 0)
 
     def test_user_created_reminder(self):
-        from django.urls import reverse
+        import json
 
         self.client.force_login(self.user)
-        response = self.client.post(reverse("notifications:reminder_create"), {
+        response = self.client.post("/api/notifications/", json.dumps({
             "title": "Service the bike", "message": "Chain + brakes",
             "due_date": (self.today + timedelta(days=7)).isoformat(),
             "notification_type": "MAINTENANCE",
-        })
-        self.assertEqual(response.status_code, 302)
+        }), content_type="application/json")
+        self.assertEqual(response.status_code, 201, response.content)
         reminder = Notification.objects.get(user=self.user, title="Service the bike")
         self.assertEqual(reminder.notification_type, Notification.Type.MAINTENANCE)
         self.assertEqual(reminder.due_date, self.today + timedelta(days=7))

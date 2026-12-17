@@ -55,10 +55,14 @@ class GmailImportTests(TestCase):
         self.assertEqual(EvidenceItem.objects.filter(owner=self.user).count(), 1)
 
     @override_settings(GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="")
-    def test_status_page_explains_unconfigured_and_core_works(self):
+    def test_status_api_unconfigured_and_core_works(self):
+        import json
+
         self.client.force_login(self.user)
-        response = self.client.get(reverse("integrations:status"))
-        self.assertContains(response, "Not configured")
+        response = self.client.get("/api/gmail/status/")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["configured"])
+        self.assertIn("/integrations/gmail/callback/", response.json()["redirect_uri"])
         # Core app remains usable without Gmail:
-        response = self.client.post(reverse("products:create"), {"name": "Lamp", "acquisition_type": "OTHER"})
-        self.assertEqual(response.status_code, 302)
+        response = self.client.post("/api/products/", json.dumps({"name": "Lamp"}), content_type="application/json")
+        self.assertEqual(response.status_code, 201)

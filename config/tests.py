@@ -40,8 +40,10 @@ class HealthAndPwaTests(TestCase):
         body = b"".join(response.streaming_content).decode("utf-8", errors="replace")
         self.assertIn("sealit-v3", body)
 
-    def test_login_page_links_manifest(self):
-        response = Client().get("/accounts/login/")
+    def test_spa_shell_links_manifest(self):
+        # The React index (served at /) declares the PWA manifest.
+        response = Client().get("/")
+        self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'rel="manifest"')
 
 

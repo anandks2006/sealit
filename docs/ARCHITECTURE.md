@@ -1,6 +1,6 @@
 # Architecture
 
-Sealit is a **Django modular monolith** (PRD §6.1/6.2): one deployable process, one database, apps separated by responsibility. No microservices, no DRF (server-rendered templates per PRD §6.4–6.5), no frontend build step, no CDN assets — the app runs fully offline-capable (§11.5) after dependencies are installed.
+Sealit is a **Django modular monolith** (PRD §6.1/6.2): one deployable process, one database, apps separated by responsibility. No microservices, no DRF — a session-auth JSON API (`api` app) serving the React SPA (`web/` → built into `static/app/`, served at `/`); Django templates were removed, per PRD §6.4–6.5), no CDN assets — the app runs fully offline-capable (§11.5) after dependencies and the frontend build.
 
 ## Apps
 
@@ -9,7 +9,7 @@ Sealit is a **Django modular monolith** (PRD §6.1/6.2): one deployable process,
 | `config` | Settings (env-driven), root URLs, WSGI/ASGI |
 | `coreutils` | Private media storage helpers shared by file-owning models |
 | `accounts` | Custom email-login user model, auth flows, profile, export, account deletion |
-| `dashboard` | Summary widgets calculated from the signed-in user's records |
+| `api` | JSON API for the React SPA (session auth, owner-scoped); includes today/dashboard summaries |
 | `catalog` | Product categories (seeded by data migration) |
 | `products` | One record per physical item; identifiers and generic lifecycle events |
 | `purchases` | Transactions and purchase items (kept distinct from products) |

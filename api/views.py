@@ -127,9 +127,49 @@ def products(request):
     q = request.GET.get("q", "").strip()
     qs = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(brand__icontains=q) | Q(model__icontains=q))
+        qs = qs.filter(Q(name__icontains=q) | Q(brand__icontains=q) | Q(model__icontains=q)
+                       | Q(identifiers__identifier_value__icontains=q)).distinct()
     qs = qs.select_related("category").prefetch_related("warranties")[:200]
     return JsonResponse({"results": [product_json(p) for p in qs]})
+
+
+@api
+@require_POST
+def product_identifier_add(request, pk):
+    from products.models import IdentifierType, ProductIdentifier
+    from products.services import duplicate_identifier_warning
+
+    p = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not p:
+        return JsonResponse({"error": "Not found"}, status=404)
+    d = body(request)
+    itype = d.get("identifier_type") or d.get("type") or "SERIAL"
+    if itype not in IdentifierType.values:
+        return JsonResponse({"error": "Invalid identifier type."}, status=400)
+    value = str(d.get("identifier_value") or d.get("value") or "").strip()
+    if not value:
+        return JsonResponse({"error": "Identifier value is required."}, status=400)
+    ident = ProductIdentifier(product=p, identifier_type=itype, identifier_value=value)
+    ident.full_clean()
+    duplicate = duplicate_identifier_warning(request.user, itype, value, exclude_product=p)
+    ident.save()
+    return JsonResponse({"id": ident.pk, "type": ident.get_identifier_type_display(), "value": ident.identifier_value,
+                         "duplicate_warning": duplicate}, status=201)
+
+
+@api
+@require_POST
+def product_archive(request, pk, action="archive"):
+    p = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not p:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if action == "archive":
+        p.archive()
+    elif action == "restore":
+        p.restore()
+    else:
+        return JsonResponse({"error": "Unknown action."}, status=400)
+    return JsonResponse({"ok": True, "status": p.current_status})
 
 
 @api
@@ -273,6 +313,10 @@ def evidence_process(request, pk):
     if settings.SEALIT_OCR_ASYNC:
         if e.processing_status != ProcessingStatus.RECEIVED:
             try:
+                # Re-queue via PROCESSING (state machine: NEEDS_REVIEW/FAILED
+                # cannot jump straight back to RECEIVED).
+                if e.processing_status != ProcessingStatus.PROCESSING:
+                    e.transition(ProcessingStatus.PROCESSING)
                 e.transition(ProcessingStatus.RECEIVED)
             except ValidationError as exc:
                 return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
@@ -874,8 +918,8 @@ def public_passport(request, token):
     link, error = _public_link_or_error(request, token)
     if error:
         return error
-    link.view_count += 1
-    link.save(update_fields=["view_count"])
+    if not link.register_view():  # atomic: concurrent views can't overshoot max_views
+        return JsonResponse({"error": "This link is unavailable (revoked, expired, or views used up)."}, status=404)
     log_action(link.owner, "sharing.link_view", link)
     return JsonResponse(_passport_json(link.product, permissions=link.permissions))
 
@@ -887,8 +931,14 @@ def public_passport_unlock(request, token):
     link = resolve_link(token)
     if link is None or not link.is_accessible:
         return JsonResponse({"error": "This link is unavailable."}, status=404)
+    # Rate-limit password guessing per link+IP (5 tries -> 15 min lockout).
+    key = f"share-pw-fail:{link.pk}:{request.META.get('REMOTE_ADDR', 'unknown')}"
+    if cache.get(key, 0) >= 5:
+        return JsonResponse({"error": "Too many incorrect attempts. Try again in 15 minutes."}, status=429)
     if not link.check_password(str(body(request).get("password", ""))):
+        cache.set(key, cache.get(key, 0) + 1, 15 * 60)
         return JsonResponse({"error": "Incorrect password."}, status=400)
+    cache.delete(key)
     request.session[f"share_verified_{link.pk}"] = True
     return JsonResponse({"ok": True})
 
@@ -900,8 +950,14 @@ def public_passport_file(request, token, aid):
         return error
     if "documents" not in (link.permissions or []) or int(aid) not in (link.document_ids or []):
         return JsonResponse({"error": "Not shared."}, status=404)
-    from evidence.models import EvidenceAttachment
+    from evidence.models import EvidenceAssociation, EvidenceAttachment
 
+    # Serve-time check: if the owner un-associated this document from the
+    # product after creating the link, it stops being served immediately.
+    still_linked = EvidenceAssociation.objects.filter(
+        evidence_item__attachments__pk=aid, product=link.product).exists()
+    if not still_linked:
+        return JsonResponse({"error": "Not shared."}, status=404)
     a = EvidenceAttachment.objects.filter(pk=aid).first()
     if not a:
         return JsonResponse({"error": "Not found"}, status=404)

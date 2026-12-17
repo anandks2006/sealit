@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 from django.test import TestCase
-from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import User
@@ -9,24 +8,27 @@ from products.models import Product
 from warranties.models import Warranty
 
 
-class PassportTests(TestCase):
+class PassportApiTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
         self.other = User.objects.create_user(email="bob@example.com", password="x" * 12)
         self.product = Product.objects.create(owner=self.user, name="Camera", brand="Canon", model="R50")
         self.client.force_login(self.user)
 
-    def test_passport_page_shows_sections_and_missing_honestly(self):
+    def test_passport_data_shows_sections_and_missing_honestly(self):
         Warranty.objects.create(product=self.product, provider="Canon", end_date=timezone.localdate() + timedelta(days=300))
-        response = self.client.get(reverse("passports:page", args=[self.product.pk]))
-        self.assertContains(response, "Camera")
-        self.assertContains(response, "Not recorded")  # identifiers missing, stated plainly
-        self.assertContains(response, "Active")
+        response = self.client.get(f"/api/products/{self.product.pk}/passport/")
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["product"]["name"], "Camera")
+        self.assertEqual(data["identifiers"], [])  # missing stays missing (empty, not fabricated)
+        self.assertIn("No identifier", " ".join(data["missing"]))
+        self.assertEqual(data["warranties"][0]["status_label"], "Active")
 
     def test_pdf_contains_only_selected_sections(self):
-        response = self.client.post(reverse("passports:pdf", args=[self.product.pk]), {"sections": ["identity"]})
+        response = self.client.get(f"/api/products/{self.product.pk}/passport.pdf?sections=identity")
         self.assertEqual(response.status_code, 200)
-        body = b"".join(response.streaming_content) if hasattr(response, "streaming_content") else response.content
+        body = b"".join(response.streaming_content)
         self.assertTrue(body.startswith(b"%PDF"))
         import io
 
@@ -47,6 +49,6 @@ class PassportTests(TestCase):
         self.assertGreater(len(body), 2000)  # QR image embedded adds weight
 
     def test_cross_user_passport_404(self):
-        self.assertEqual(self.client.get(reverse("passports:page", args=[self.product.pk])).status_code, 200)  # own is fine
+        self.assertEqual(self.client.get(f"/api/products/{self.product.pk}/passport/").status_code, 200)
         self.client.force_login(self.other)
-        self.assertEqual(self.client.get(reverse("passports:page", args=[self.product.pk])).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/products/{self.product.pk}/passport/").status_code, 404)

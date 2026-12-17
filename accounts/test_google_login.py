@@ -29,15 +29,14 @@ CLAIMS = {
 
 
 class GoogleLoginButtonTests(TestCase):
-    def test_login_page_shows_sign_in_with_google(self):
+    def test_spa_root_serves_react_login(self):
+        # The React SPA (root) renders the Sign in with Google button client-side;
+        # the /accounts/google/login/ endpoint it links to must exist.
         configure_app()
-        response = self.client.get(reverse("accounts:login"))
-        self.assertContains(response, "Sign in with Google")
-        self.assertContains(response, reverse("accounts:google_login"))
-
-    def test_register_page_shows_continue_with_google(self):
-        response = self.client.get(reverse("accounts:register"))
-        self.assertContains(response, "Continue with Google")
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "/static/app/assets/")
+        self.assertEqual(reverse("accounts:google_login"), "/accounts/google/login/")
 
 
 @override_settings(GOOGLE_CLIENT_ID="", GOOGLE_CLIENT_SECRET="")
@@ -69,7 +68,7 @@ class GoogleLoginFlowTests(TestCase):
 
     def test_callback_creates_account_and_logs_in(self):
         response = self._callback(dict(CLAIMS))
-        self.assertRedirects(response, reverse("dashboard:home"), fetch_redirect_response=False)
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
         user = User.objects.get(email="grace@example.com")
         self.assertEqual(user.display_name, "Grace Hopper")
         self.assertFalse(user.has_usable_password())
@@ -85,7 +84,7 @@ class GoogleLoginFlowTests(TestCase):
     def test_unverified_email_refused(self):
         claims = dict(CLAIMS, email_verified=False, email="mallory@example.com")
         response = self._callback(claims)
-        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
         self.assertFalse(User.objects.filter(email="mallory@example.com").exists())
         self.assertNotIn("_auth_user_id", self.client.session)
 
@@ -98,7 +97,7 @@ class GoogleLoginFlowTests(TestCase):
             reverse("accounts:google_callback") + "?code=abc&state=evil-state",
             fetch_redirect_response=False,
         )
-        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
         self.assertNotIn("_auth_user_id", self.client.session)
 
 
@@ -107,4 +106,4 @@ class GoogleLoginUnconfiguredTests(TestCase):
     def test_unconfigured_redirects_back_to_login_with_error(self):
         # fresh DB: no GoogleAppConfig row content, env empty
         response = self.client.get(reverse("accounts:google_login"), fetch_redirect_response=False)
-        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+        self.assertRedirects(response, "/", fetch_redirect_response=False)

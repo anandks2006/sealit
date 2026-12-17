@@ -70,20 +70,11 @@ class WarrantyStatusTests(TestCase):
         with self.assertRaises(ValidationError):
             claim.full_clean()
 
-    def test_cross_user_warranty_404(self):
+    def test_cross_user_warranty_not_listed_via_api(self):
         other = User.objects.create_user(email="bob@example.com", password="x" * 12)
         theirs = Warranty.objects.create(product=Product.objects.create(owner=other, name="X"), provider="P")
+        mine = self.make(end_date=self.today + timedelta(days=30))
         self.client.force_login(self.user)
-        self.assertEqual(self.client.get(reverse("warranties:detail", args=[theirs.pk])).status_code, 404)
-
-    def test_runway_only_live_warranties_with_shared_axis(self):
-        from .views import coverage_runway
-
-        live = self.make(start_date=self.today - timedelta(days=100), end_date=self.today + timedelta(days=100))
-        self.make(end_date=self.today - timedelta(days=5))  # expired: excluded
-        self.make(end_date=None)  # unknown: never drawn as a bar
-        r = coverage_runway(list(Warranty.objects.all()), today=self.today)
-        self.assertEqual([row["w"].pk for row in r["rows"]], [live.pk])
-        self.assertEqual(r["today"], 50.0)  # axis runs start-100d .. end+100d, today is the midpoint
-        self.assertFalse(r["rows"][0]["open"])
-        self.assertIsNone(coverage_runway([], today=self.today))
+        ids = [row["id"] for row in self.client.get("/api/warranties/").json()["results"]]
+        self.assertIn(mine.pk, ids)
+        self.assertNotIn(theirs.pk, ids)

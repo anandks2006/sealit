@@ -62,9 +62,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    # Sealit modules (PRD section 6.2)
+    # Sealit modules (PRD section 6.2). The React SPA is the only frontend;
+    # dashboard summaries are served by the api app (/api/today/).
     "accounts",
-    "dashboard",
     "catalog",
     "products",
     "purchases",
@@ -98,7 +98,7 @@ ASGI_APPLICATION = "config.asgi.application"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "templates"],
+        "DIRS": [],  # no server-rendered templates: React SPA only (admin uses its own)
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [

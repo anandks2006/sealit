@@ -36,17 +36,9 @@ urlpatterns = [
     path("sw.js", service_worker, name="service_worker"),
     path("admin/", admin.site.urls),
     path("api/", include("api.urls")),
-    re_path(r"^app/(?P<path>.*)$", api_views.spa, name="spa"),
-    path("", include("dashboard.urls")),
+    # Redirect-only OAuth endpoints (no HTML): Google sign-in + Gmail connect.
     path("accounts/", include("accounts.urls")),
-    path("products/", include("products.urls")),
-    path("purchases/", include("purchases.urls")),
-    path("evidence/", include("evidence.urls")),
-    path("warranties/", include("warranties.urls")),
-    path("service/", include("servicing.urls")),
-    path("ownership/", include("ownership.urls")),
-    path("passports/", include("passports.urls")),
-    path("sharing/", include("sharing.urls")),
     path("integrations/gmail/", include("integrations.urls")),
-    path("notifications/", include("notifications.urls")),
+    # Everything else is the React SPA (client-side routing).
+    re_path(r"^.*$", api_views.spa, name="spa"),
 ]

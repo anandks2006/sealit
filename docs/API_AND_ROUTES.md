@@ -1,50 +1,28 @@
-# Routes
+# Routes & API
 
-Sealit is server-rendered (no REST API in this iteration, per PRD §6.4). All private routes require login and scope queries to the current user. Names below are Django `url_name:app` references.
+Sealit has **one frontend: the React SPA** (`web/`, built to `static/app/`, served by Django at `/` for every client-side route). There are no server-rendered pages (Django admin excepted). All data flows through the session-authenticated JSON API under `/api/` (CSRF enforced; every query scoped to `request.user`).
 
-## Auth & account (`accounts/`)
-| Route | Name | Purpose |
-|---|---|---|
-| `accounts/register/` | `accounts:register` | Register (AUTH-01) |
-| `accounts/login/` · `logout/` | `accounts:login/logout` | Session auth |
-| `accounts/password-reset/...` | `accounts:password_reset*` | Django password reset flow |
-| `accounts/settings/` | `accounts:profile` | Profile + notification prefs |
-| `accounts/settings/password/` | `accounts:password_change` | Change password |
-| `accounts/settings/export/` | `accounts:export` | ZIP/JSON data export |
-| `accounts/settings/delete/` (+`/confirm/`) | `accounts:delete_account_page/_account` | Account deletion |
+## Serving
+| Route | Purpose |
+|---|---|
+| `/` and any unmatched path | React SPA `index.html` (`api.views.spa`); unknown `api/`/`admin/` paths 404 |
+| `/health/` | Liveness/readiness JSON (unauthenticated) |
+| `/sw.js` | PWA service worker (root scope) |
+| `/static/...` | Built SPA assets, icons, manifest (WhiteNoise in production) |
+| `/admin/` | Django admin (operators; Gmail credential fields excluded) |
 
-## Dashboard
-`/` → `dashboard:home` — counts, expiring warranties, missing-info products, recent items, quick actions.
+## OAuth redirect endpoints (no HTML)
+| Route | Purpose |
+|---|---|
+| `/accounts/google/login/` + `/accounts/google/callback/` | Sign in with Google (OIDC account chooser → verified claims → session) |
+| `/accounts/settings/avatar/` | Own profile photo (private file) |
+| `/integrations/gmail/connect/` + `callback/` | Per-user Gmail read-only consent flow |
 
-## Products (`products:…`)
-`""` list (q/category/status, paginated) · `add/` · `<pk>/` detail (tabs-as-sections: overview, identifiers, purchase, documents, warranty, service, ownership, events) · `<pk>/edit/` · `<pk>/archive|restore/` (POST) · `<pk>/photo/` (owner-only file) · `<pk>/identifiers/add|/<id>/delete/` · `<pk>/events/add/`
+## JSON API (`/api/`, session auth unless noted)
+Auth: `session/` (GET, CSRF cookie), `login/`, `logout/`, `register/`, `password-reset/`, `password-reset/confirm/` (all POST).
+Data: `today/` · `products/` (GET/POST, `?q=` incl. serial search) · `products/<id>/` · `products/<id>/photo/` · `products/<id>/identifiers/` (POST) · `products/<id>/archive|restore/` (POST) · `purchases/` + `purchases/<id>/` · `warranties/` · `service/` · `ownership/` (+ `ownership/transfers/<id>/accept|reject|cancel/`) · `products/<id>/passport/` + `passport.pdf?sections=…` · `evidence/` (GET/POST multipart, `?status=&q=`) · `evidence/<id>/` · `evidence/<id>/files/<aid>/` · `evidence/<id>/process/` · `evidence/<id>/review/`.
+Sharing: `sharing/` (manage data) · `sharing/links/` (POST, returns one-time URL) · `sharing/links/<id>/revoke/` · `sharing/shares/` (POST) · `sharing/shares/<id>/revoke/` · `sharing/received/<id>/` · public (token-as-capability, unauthenticated): `public/passports/<token>/`, `.../unlock/`, `.../files/<aid>/`, `.../image/`.
+Gmail: `gmail/status/` · `gmail/app-config/` (staff POST) · `gmail/disconnect/` · `gmail/messages/?q=` · `gmail/import/`.
+Account: `notifications/` (+`/<id>/read/`, `/read-all/`) · `profile/` (GET/POST incl. photo) · `password-change/` · `set-password/` · `export/` (ZIP download) · `delete-account/`.
 
-## Purchases (`purchases:…`)
-`""` list (search retailer/invoice/order) · `add/` · `<pk>/` detail · `<pk>/edit/` — create/edit use an inline formset for items with owner-scoped product choices.
-
-## Evidence (`evidence:…`)
-`""` list (status tabs + search) · `add/` (files and/or pasted text) · `<pk>/` detail · `<pk>/process/` (POST: run/retry OCR, engine + threshold options) · `<pk>/review/` (split-screen accept/reject) · `<pk>/classify/` · `<pk>/associate/` · `<pk>/associations/<id>/remove/` · `<pk>/files/<id>/` (owner-only download; `?inline=1` for preview) · `<pk>/delete/`
-
-## Warranties (`warranties:…`)
-`""` warranty centre (status/type/search filters) · `add/?product=` · `<pk>/` detail · `<pk>/edit/` · `<pk>/claims/add/` · `<pk>/claims/<id>/edit/`
-
-## Servicing (`servicing:…`)
-`""` list (product + text filters) · `add/?product=` · `<pk>/edit/` · `<pk>/delete/` (POST)
-
-## Ownership (`ownership:…`)
-`""` all events · `add/?product=` · `product/<pk>/` timeline
-
-## Passports (`passports:…`)
-`<pk>/` passport page · `<pk>/pdf/` section picker + PDF generation (POST)
-
-## Sharing (`sharing:…`)
-`""` manage (create link / share to user, list + revoke) · `links/<pk>/revoke/` · `shares/<pk>/revoke/` · `shared-with-me/<pk>/…` recipient passport/files/image · `link/<token>/…` public passport, password gate, per-file downloads, product image
-
-## Gmail (`integrations:…`)
-`""` status · `connect/` · `callback/` · `disconnect/` (POST) · `messages/` list+search · `import/` (POST selected)
-
-## Notifications (`notifications:…`)
-`""` list · `<pk>/read/` · `read-all/` — plus management command `generate_reminders`.
-
-## Admin
-`/admin/` — operators only; Gmail credential material is excluded from admin forms entirely.
+Rebuilding the frontend after editing `web/src`: `cd web && npm install && npm run build` (output lands in `static/app/`).

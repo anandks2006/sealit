@@ -1,8 +1,8 @@
+import json
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
-from django.urls import reverse
 
 from accounts.models import User
 from products.models import Product
@@ -23,9 +23,10 @@ class PurchaseTests(TestCase):
         PurchaseItem.objects.create(purchase=purchase, product=laptop, description="Laptop", quantity=1, unit_price=Decimal("1000"))
         PurchaseItem.objects.create(purchase=purchase, product=keyboard, description="Keyboard", quantity=1, unit_price=Decimal("100"))
         self.assertEqual(purchase.items.count(), 2)
-        response = self.client.get(reverse("purchases:detail", args=[purchase.pk]))
-        self.assertContains(response, "Laptop")
-        self.assertContains(response, "Keyboard")
+        response = self.client.get(f"/api/purchases/{purchase.pk}/")
+        self.assertEqual(response.status_code, 200)
+        names = [i["product_name"] for i in response.json()["items"]]
+        self.assertEqual(names, ["Laptop", "Keyboard"])
 
     def test_line_total_computed_and_incomplete_purchase_ok(self):
         purchase = Purchase.objects.create(owner=self.user)
@@ -46,20 +47,16 @@ class PurchaseTests(TestCase):
                             delivery_charge=Decimal("3"))
         self.assertEqual(purchase.computed_total(), Decimal("108"))
 
-    def test_create_purchase_via_formset(self):
+    def test_create_purchase_via_api(self):
         product = Product.objects.create(owner=self.user, name="Monitor")
-        response = self.client.post(reverse("purchases:create"), {
+        response = self.client.post("/api/purchases/", json.dumps({
             "retailer_name": "Shop", "currency": "USD", "total": "300.00", "source_type": "RETAIL_STORE",
-            "items-TOTAL_FORMS": "1", "items-INITIAL_FORMS": "0",
-            "items-MIN_NUM_FORMS": "0", "items-MAX_NUM_FORMS": "1000",
-            "items-0-description": "Monitor", "items-0-quantity": "1",
-            "items-0-unit_price": "300.00", "items-0-line_total": "",
-            "items-0-product": str(product.pk),
-        })
-        self.assertEqual(response.status_code, 302)
+            "items": [{"description": "Monitor", "quantity": 1, "unit_price": "300.00", "product_id": product.pk}],
+        }), content_type="application/json")
+        self.assertEqual(response.status_code, 201, response.content)
         purchase = Purchase.objects.get(owner=self.user, retailer_name="Shop")
         self.assertEqual(purchase.items.first().product, product)
 
     def test_cross_user_purchase_404(self):
         purchase = Purchase.objects.create(owner=self.other, retailer_name="Secret")
-        self.assertEqual(self.client.get(reverse("purchases:detail", args=[purchase.pk])).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/purchases/{purchase.pk}/").status_code, 404)

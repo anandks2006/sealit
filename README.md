@@ -21,7 +21,9 @@ echo "DJANGO_DEBUG=1" > .env                         # dev mode: debug, built-in
 python manage.py migrate && python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000/ → create an account → add a product or upload a receipt in the Evidence Inbox. In dev, OCR runs when you press "Run OCR"; set `SEALIT_OCR_ASYNC=1` and run `python manage.py process_evidence_queue --watch` to mimic production.
+Open http://127.0.0.1:8000/ → create an account (or use Sign in with Google) → add a product or scan a receipt in the Evidence Inbox.
+
+The React frontend is prebuilt in `static/app/`. After editing `web/src`, rebuild with `cd web && npm install && npm run build`. In dev, OCR runs when you press "Run OCR"; set `SEALIT_OCR_ASYNC=1` and run `python manage.py process_evidence_queue --watch` to mimic production.
 
 - Initial categories are seeded by migration.
 - Optional primary OCR engine: `pip install -r requirements-ocr.txt` (large; Tesseract is used otherwise; text/PDF-text extraction always works).
@@ -41,7 +43,7 @@ python manage.py test
 
 ## Stack
 
-Python 3.13 · Django 5.2 (modular monolith, server-rendered templates) · SQLite (PostgreSQL-ready ORM) · OpenCV · PaddleOCR/Tesseract adapters · ReportLab PDFs · cryptography (Fernet) · Gmail API (optional).
+Python 3.13 · Django 5.2 (modular monolith + JSON API) · React 19 SPA (Vite, Motion) · SQLite (PostgreSQL-ready ORM) · OpenCV · PaddleOCR/Tesseract adapters · ReportLab PDFs · cryptography (Fernet) · Gmail API + Google sign-in (optional).
 
 ## React app (`/app/`)
 

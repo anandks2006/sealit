@@ -35,19 +35,17 @@ class ServiceRecordTests(TestCase):
         with self.assertRaises(ValidationError):
             record.full_clean()
 
-    def test_create_via_view_and_cross_user_404(self):
-        response = self.client.post(reverse("servicing:create"), {
-            "product": "", "service_type": "REPAIR", "service_date": "2026-12-01",
+    def test_create_via_api_and_cross_user_scope(self):
+        import json
+
+        response = self.client.post("/api/service/", json.dumps({
+            "product_id": self.product.pk, "service_type": "REPAIR", "service_date": "2026-12-01",
             "provider": "FixIt", "currency": "USD",
-        })
-        # product required via form; provide it properly:
-        response = self.client.post(reverse("servicing:create"), {
-            "product": self.product.pk, "service_type": "REPAIR", "service_date": "2026-12-01",
-            "provider": "FixIt", "currency": "USD",
-        })
-        self.assertEqual(response.status_code, 302)
+        }), content_type="application/json")
+        self.assertEqual(response.status_code, 201, response.content)
         self.assertTrue(ServiceRecord.objects.filter(product=self.product, provider="FixIt").exists())
 
         other = User.objects.create_user(email="bob@example.com", password="x" * 12)
-        theirs = ServiceRecord.objects.create(product=Product.objects.create(owner=other, name="X"), service_date=timezone.localdate())
-        self.assertEqual(self.client.get(reverse("servicing:edit", args=[theirs.pk])).status_code, 404)
+        ServiceRecord.objects.create(product=Product.objects.create(owner=other, name="X"), service_date=timezone.localdate())
+        listed = self.client.get("/api/service/").json()["results"]
+        self.assertEqual([r["provider"] for r in listed], ["FixIt"])  # other user's records invisible

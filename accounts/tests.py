@@ -1,4 +1,9 @@
-from django.test import TestCase
+"""Account tests via the JSON API (the React app is the only frontend;
+page-level flows moved to /api/* — see api.tests for more)."""
+import json
+
+from django.core.cache import cache
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from products.models import Product
@@ -8,43 +13,46 @@ from .models import User
 PASSWORD = "Str0ng!Passw0rd"
 
 
-class AuthTests(TestCase):
+def api_post(client, path, payload):
+    return client.post(path, json.dumps(payload), content_type="application/json")
+
+
+class AuthApiTests(TestCase):
     def test_register_creates_account_and_logs_in(self):
-        response = self.client.post(reverse("accounts:register"), {
+        response = api_post(self.client, "/api/register/", {
             "email": "ada@example.com", "display_name": "Ada",
             "password1": PASSWORD, "password2": PASSWORD,
         })
-        self.assertRedirects(response, reverse("dashboard:home"))
+        self.assertEqual(response.status_code, 201, response.content)
         self.assertTrue(User.objects.filter(email="ada@example.com").exists())
+        self.assertEqual(self.client.get("/api/session/").json()["user"]["email"], "ada@example.com")
 
     def test_register_duplicate_email_rejected(self):
         User.objects.create_user(email="ada@example.com", password=PASSWORD)
-        response = self.client.post(reverse("accounts:register"), {
+        response = api_post(self.client, "/api/register/", {
             "email": "ada@example.com", "password1": PASSWORD, "password2": PASSWORD,
         })
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(User.objects.count(), 1)
 
     def test_login_logout_and_profile_update(self):
         user = User.objects.create_user(email="ada@example.com", password=PASSWORD, display_name="Ada")
         self.assertTrue(self.client.login(email="ada@example.com", password=PASSWORD))
-        response = self.client.post(reverse("accounts:profile"), {
+        response = api_post(self.client, "/api/profile/", {
             "display_name": "Ada Lovelace", "preferred_currency": "GBP",
             "preferred_date_format": "YYYY-MM-DD", "timezone_name": "Europe/London",
             "warranty_reminder_days": 14,
         })
+        self.assertEqual(response.status_code, 200, response.content)
         user.refresh_from_db()
-        self.assertEqual(response.status_code, 302)
         self.assertEqual(user.display_name, "Ada Lovelace")
         self.assertEqual(user.preferred_currency, "GBP")
+        self.assertEqual(api_post(self.client, "/api/logout/", {}).status_code, 200)
 
     def test_login_post_without_csrf_token_rejected(self):
-        from django.test import Client
-
         csrf_client = Client(enforce_csrf_checks=True)
-        response = csrf_client.post(reverse("accounts:login"), {
-            "username": "ada@example.com", "password": PASSWORD,
-        })
+        response = csrf_client.post("/api/login/", {"email": "ada@example.com", "password": PASSWORD},
+                                    content_type="application/json")
         self.assertEqual(response.status_code, 403)
 
     def test_avatar_served_to_owner_only(self):
@@ -60,32 +68,25 @@ class AuthTests(TestCase):
         self.assertEqual(self.client.get(reverse("accounts:avatar")).status_code, 404)
 
     def test_passwordless_google_user_can_set_password(self):
-        from django.urls import reverse as _reverse
-
         user = User.objects.create_user(email="grace@example.com", password=None, display_name="Grace")
         self.assertFalse(user.has_usable_password())
         self.client.force_login(user)
-        response = self.client.get(_reverse("accounts:profile"))
-        self.assertContains(response, "Set a Sealit password")
-        response = self.client.post(_reverse("accounts:set_password"), {
+        self.assertFalse(self.client.get("/api/profile/").json()["has_usable_password"])
+        response = api_post(self.client, "/api/set-password/", {
             "new_password1": PASSWORD, "new_password2": PASSWORD,
         })
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 200, response.content)
         user.refresh_from_db()
         self.assertTrue(user.has_usable_password())
         self.assertTrue(user.check_password(PASSWORD))
 
     def test_login_throttle_locks_after_five_failures(self):
-        from django.core.cache import cache
-
         cache.clear()
         User.objects.create_user(email="ada@example.com", password=PASSWORD)
-        client = self.client
         for _ in range(5):
-            client.post(reverse("accounts:login"), {"username": "ada@example.com", "password": "wrong-password"})
-        # even the correct password is now refused during lockout
-        response = client.post(reverse("accounts:login"), {"username": "ada@example.com", "password": PASSWORD})
-        self.assertContains(response, "Too many failed sign-in attempts")
+            api_post(self.client, "/api/login/", {"email": "ada@example.com", "password": "wrong-password"})
+        response = api_post(self.client, "/api/login/", {"email": "ada@example.com", "password": PASSWORD})
+        self.assertEqual(response.status_code, 429)
         cache.clear()
 
     def test_wrong_password_rejected(self):
@@ -96,16 +97,16 @@ class AuthTests(TestCase):
         user = User.objects.create_user(email="ada@example.com", password=PASSWORD)
         Product.objects.create(owner=user, name="Toaster")
         self.client.force_login(user)
-        response = self.client.post(reverse("accounts:delete_account"), {"confirmation": "yes"})
-        self.assertEqual(response.status_code, 200)
+        response = api_post(self.client, "/api/delete-account/", {"confirmation": "yes"})
+        self.assertEqual(response.status_code, 400)
         self.assertTrue(User.objects.filter(pk=user.pk).exists())
-        response = self.client.post(reverse("accounts:delete_account"), {"confirmation": "DELETE"})
-        self.assertEqual(response.status_code, 302)
+        response = api_post(self.client, "/api/delete-account/", {"confirmation": "DELETE"})
+        self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(User.objects.filter(pk=user.pk).exists())
         self.assertEqual(Product.objects.count(), 0)
 
 
-class ExportTests(TestCase):
+class ExportApiTests(TestCase):
     def test_export_zip_contains_records_and_files(self):
         import io
         import zipfile
@@ -120,7 +121,7 @@ class ExportTests(TestCase):
         create_evidence(user, title="Receipt", raw_text="Total 10.00", uploads=[
             SimpleUploadedFile("receipt.txt", b"Total 10.00\n", content_type="text/plain")
         ])
-        response = self.client.get(reverse("accounts:export"))
+        response = self.client.get("/api/export/")
         self.assertEqual(response.status_code, 200)
         with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
             names = archive.namelist()

@@ -54,7 +54,7 @@ class ConnectFlowTests(TestCase):
         session["gmail_redirect_uri"] = CALLBACK
         session.save()
         response = self.client.get(reverse("integrations:callback") + "?code=abc&state=bad-state")
-        self.assertRedirects(response, reverse("integrations:status"), fetch_redirect_response=False)
+        self.assertRedirects(response, "/gmail", fetch_redirect_response=False)
         self.assertFalse(GmailConnection.objects.filter(user=self.user).exists())
 
     def test_callback_success_stores_encrypted_credentials(self):
@@ -73,7 +73,7 @@ class ConnectFlowTests(TestCase):
         with mock.patch("integrations.views.exchange_code", return_value=(payload, "ada@gmail.com")) as mocked:
             response = self.client.get(reverse("integrations:callback") + "?code=abc&state=good-state")
         mocked.assert_called_once()
-        self.assertRedirects(response, reverse("integrations:messages"), fetch_redirect_response=False)
+        self.assertRedirects(response, "/gmail", fetch_redirect_response=False)
         connection = GmailConnection.objects.get(user=self.user)
         self.assertEqual(connection.status, GmailConnection.Status.CONNECTED)
         self.assertEqual(connection.email_address, "ada@gmail.com")
@@ -148,31 +148,35 @@ class AppConfigStorageTests(TestCase):
         self.assertNotIn("super-secret-value", config.encrypted_client_secret)
         self.assertEqual(config.get_client_secret(), "super-secret-value")
 
-    def test_staff_can_save_via_form_nonstaff_cannot(self):
+    def test_staff_can_save_via_api_nonstaff_cannot(self):
+        import json
+
         from .models import GoogleAppConfig
 
         staff = User.objects.create_superuser(email="admin@example.com", password="x" * 12)
         plain = User.objects.create_user(email="plain@example.com", password="x" * 12)
 
         self.client.force_login(plain)
-        response = self.client.post(reverse("integrations:app_config_save"), {
+        response = self.client.post("/api/gmail/app-config/", json.dumps({
             "client_id": "plain-client", "client_secret": "plain-secret",
-        })
+        }), content_type="application/json")
         self.assertEqual(response.status_code, 403)
         self.assertFalse(GoogleAppConfig.get_solo().client_id)
 
         self.client.force_login(staff)
-        response = self.client.post(reverse("integrations:app_config_save"), {
+        response = self.client.post("/api/gmail/app-config/", json.dumps({
             "client_id": "staff-client.apps.googleusercontent.com",
             "client_secret": "staff-secret-value",
-        })
-        self.assertRedirects(response, reverse("integrations:status"), fetch_redirect_response=False)
+        }), content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
         config = GoogleAppConfig.get_solo()
         self.assertEqual(config.client_id, "staff-client.apps.googleusercontent.com")
         self.assertEqual(config.get_client_secret(), "staff-secret-value")
         self.assertNotIn("staff-secret-value", config.encrypted_client_secret)
 
     def test_blank_secret_keeps_existing(self):
+        import json
+
         from .models import GoogleAppConfig
 
         staff = User.objects.create_superuser(email="admin@example.com", password="x" * 12)
@@ -181,9 +185,9 @@ class AppConfigStorageTests(TestCase):
         config.set_client_secret("keep-me-secret")
         config.save()
         self.client.force_login(staff)
-        self.client.post(reverse("integrations:app_config_save"), {
+        self.client.post("/api/gmail/app-config/", json.dumps({
             "client_id": "new-client", "client_secret": "",
-        })
+        }), content_type="application/json")
         config.refresh_from_db()
         self.assertEqual(config.client_id, "new-client")
         self.assertEqual(config.get_client_secret(), "keep-me-secret")

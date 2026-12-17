@@ -144,7 +144,7 @@ class CrossAccountTransferTests(TestCase):
         self.assertEqual(copy.owner, self.recipient)
         self.client.force_login(self.recipient)
         att = copy.attachments.get()
-        response = self.client.get(reverse("evidence:download", args=[copy.pk, att.pk]))
+        response = self.client.get(f"/api/evidence/{copy.pk}/files/{att.pk}/")
         self.assertEqual(b"".join(response.streaming_content), b"how to use")
 
     def test_only_recipient_can_respond(self):
@@ -171,12 +171,16 @@ class CrossAccountTransferTests(TestCase):
         self.assertEqual(self.product.owner, self.sender)
 
     def test_after_accept_previous_owner_loses_access(self):
+        import json
+
         event = self._pending()
         self.client.force_login(self.recipient)
-        self.client.post(reverse("ownership:transfer_accept", args=[event.pk]))
+        response = self.client.post(f"/api/ownership/transfers/{event.pk}/accept/", json.dumps({}),
+                                    content_type="application/json")
+        self.assertEqual(response.status_code, 200, response.content)
         self.product.refresh_from_db()
         self.assertEqual(self.product.owner, self.recipient)
         # Recipient can open it, sender no longer can
-        self.assertEqual(self.client.get(reverse("products:detail", args=[self.product.pk])).status_code, 200)
+        self.assertEqual(self.client.get(f"/api/products/{self.product.pk}/").status_code, 200)
         self.client.force_login(self.sender)
-        self.assertEqual(self.client.get(reverse("products:detail", args=[self.product.pk])).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/products/{self.product.pk}/").status_code, 404)
