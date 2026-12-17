@@ -784,6 +784,30 @@ def passport_pdf(request, pk):
     return FileResponse(buffer, as_attachment=True, filename=f"sealit-passport-{pk}.pdf", content_type="application/pdf")
 
 
+# ------------------------------------------------------- insurance snapshot --
+
+@api
+@require_GET
+def insurance_snapshot_pdf(request):
+    from passports.snapshot import generate_insurance_pdf
+
+    buffer = generate_insurance_pdf(request.user)
+    return FileResponse(buffer, as_attachment=True, filename="sealit-insurance-snapshot.pdf",
+                        content_type="application/pdf")
+
+
+@api
+@require_GET
+def insurance_snapshot_csv(request):
+    from django.http import HttpResponse
+
+    from passports.snapshot import inventory_csv
+
+    response = HttpResponse(inventory_csv(request.user), content_type="text/csv")
+    response["Content-Disposition"] = 'attachment; filename="sealit-insurance-snapshot.csv"'
+    return response
+
+
 # ------------------------------------------------------------------ sharing --
 
 def _share_link_row(link, request=None):

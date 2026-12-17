@@ -98,6 +98,15 @@ export default function Settings({ user, onDeleted }) {
         <p className="muted small">Structured JSON for all records plus your original evidence files, with a manifest.</p>
       </Glass>
 
+      <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+        <h3>Insurance snapshot</h3>
+        <p className="muted small">Insurer-ready inventory of everything you own — serials, photos and documented purchase values. Download it now, before you ever need to file a claim.</p>
+        <p>
+          <a className="btn primary" href="/api/insurance-snapshot.pdf"><span className="btn-in">Download PDF</span></a>{' '}
+          <a className="btn ghost" href="/api/insurance-snapshot.csv"><span className="btn-in">Download CSV</span></a>
+        </p>
+      </Glass>
+
       <Glass style={{ padding: '1rem' }}>
         <h3>Delete account</h3>
         <p className="muted small">Permanently deletes your account, products, evidence files and share links. Export first if you might want the data.</p>

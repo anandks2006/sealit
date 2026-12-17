@@ -34,6 +34,9 @@ urlpatterns = [
     path("evidence/<int:pk>/files/<int:aid>/", views.evidence_file),
     path("evidence/<int:pk>/process/", views.evidence_process),
     path("evidence/<int:pk>/review/", views.evidence_review),
+    # insurance snapshot (purchase-price basis)
+    path("insurance-snapshot.pdf", views.insurance_snapshot_pdf),
+    path("insurance-snapshot.csv", views.insurance_snapshot_csv),
     # sharing (manage + received) and public passport (token is the capability)
     path("sharing/", views.sharing),
     path("sharing/links/", views.sharing_create_link),

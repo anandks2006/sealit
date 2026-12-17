@@ -176,6 +176,39 @@ class ApiPortedModulesTests(TestCase):
         other = Client(); other.login(username="n@x.com", password="pw-Aa1!xyz")
         self.assertEqual(other.get(f"/api/products/{self.p.pk}/claim-kit.pdf").status_code, 404)
 
+    def test_insurance_snapshot_pdf_and_csv(self):
+        import io
+        from decimal import Decimal
+
+        from pypdf import PdfReader
+
+        from products.models import ProductIdentifier
+        from purchases.models import Purchase, PurchaseItem
+
+        ProductIdentifier.objects.create(product=self.p, identifier_type="SERIAL", identifier_value="CAM-123")
+        purchase = Purchase.objects.create(owner=self.u, retailer_name="TechWorld", invoice_number="INV-5",
+                                           total=Decimal("899.00"), currency="USD")
+        PurchaseItem.objects.create(purchase=purchase, product=self.p, description="Camera",
+                                    quantity=1, unit_price=Decimal("899.00"))
+        other = Product.objects.create(owner=self.other, name="SecretOther")
+
+        pdf = self.c.get("/api/insurance-snapshot.pdf")
+        self.assertEqual(pdf.status_code, 200)
+        body = b"".join(pdf.streaming_content)
+        self.assertTrue(body.startswith(b"%PDF"))
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(body)).pages)
+        self.assertIn("Camera", text)
+        self.assertIn("CAM-123", text)
+        self.assertIn("899", text)
+        self.assertNotIn("SecretOther", text)
+
+        csv_response = self.c.get("/api/insurance-snapshot.csv")
+        self.assertEqual(csv_response.status_code, 200)
+        csv_text = csv_response.content.decode()
+        self.assertIn("CAM-123", csv_text)
+        self.assertIn("899.00", csv_text)
+        self.assertNotIn("SecretOther", csv_text)
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")

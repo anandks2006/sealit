@@ -3,7 +3,8 @@
 Last updated: 2026-12-11 · PRD v1.0 · Phases 0–9 implemented in this repository.
 
 ## Tests (observed runs)
-- `python manage.py test` → **144 tests, OK** (full re-run observed after the React-only migration). Docker image built and smoke-tested (migrate + collectstatic + gunicorn, `/health` 200, login 200). OCR benchmark re-run with perspective correction: perspective variant 1.00 field accuracy, no regressions.
+- `python manage.py test` → **146 tests, OK** (full re-run observed after React-only migration + Claim Kit/insurance additions). Docker image built and smoke-tested (migrate + collectstatic + gunicorn, `/health` 200, login 200). OCR benchmark re-run with perspective correction: perspective variant 1.00 field accuracy, no regressions.
+- **Money-moment exports:** Warranty Claim Kit (full packet PDF with claim letter, purchase/warranty/service/documents) at `GET /api/products/<id>/claim-kit.pdf`, and Insurance Inventory Snapshot (PDF + CSV, purchase-price basis) at `/api/insurance-snapshot.pdf|.csv`, both covered by API tests.
 - **Frontend consolidation:** React SPA is now the only UI (served at `/`); Django templates and template views removed, missing modules ported to the JSON API + React pages (Purchases, Service, Ownership, Passport, Sharing, Gmail with guided staff setup, Notifications, Settings). Vendored `.claude/` tooling is gitignored/untracked.
 - `python manage.py check` → **0 issues**.
 - Migrations apply cleanly on a fresh SQLite database (`migrate` run observed).
