@@ -160,6 +160,8 @@ def warranties(request):
 
 def spa(request, path=""):
     """Serve the built React app (index.html for any client-side route)."""
+    if path.startswith(("api/", "admin/", "accounts/", "integrations/")):
+        raise Http404("Not found")
     root = Path(settings.BASE_DIR) / "static" / "app"
     f = root / "index.html"
     if not f.exists():
@@ -195,6 +197,10 @@ def evidence_list(request):
     status = request.GET.get("status", "")
     if status in ProcessingStatus.values:
         qs = qs.filter(processing_status=status)
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(raw_text__icontains=q)
+                       | Q(extractions__raw_ocr_text__icontains=q)).distinct()
     counts = {s: EvidenceItem.objects.filter(owner=request.user, processing_status=s).count() for s in ProcessingStatus.values}
     return JsonResponse({"results": [_evidence_row(e) for e in qs[:100]], "counts": counts})
 
@@ -740,10 +746,11 @@ def sharing(request):
         "received": [{"id": s.pk, "product_id": s.product_id, "product": s.product.name,
                       "from_email": s.owner.email, "permissions": s.permissions} for s in received],
         "products": [{"id": p.pk, "name": p.name} for p in request.user.products.all()[:200]],
-        "documents": [{"id": a.pk, "name": f"{a.evidence_item.title or 'Evidence'} — {a.file_name}", "product_id": None}
+        "documents": [{"id": a.pk, "name": f"{a.evidence_item.title or 'Evidence'} — {a.file_name}",
+                       "product_ids": [assoc.product_id for assoc in a.evidence_item.associations.all() if assoc.product_id]}
                       for a in EvidenceAttachment.objects.filter(evidence_item__owner=request.user,
                                                                  evidence_item__associations__product__isnull=False)
-                      .select_related("evidence_item").distinct()[:200]],
+                      .select_related("evidence_item").prefetch_related("evidence_item__associations").distinct()[:200]],
     })
 
 
@@ -1130,9 +1137,19 @@ def notification_mark_all_read(request):
 def profile(request):
     user = request.user
     if request.method == "POST":
-        d = body(request)
-        if isinstance(request.FILES.get("profile_photo"), object) and request.FILES.get("profile_photo") is not None:
-            user.profile_photo = request.FILES["profile_photo"]
+        # JSON or multipart (photo upload): fields come from either.
+        if request.content_type and "multipart" in request.content_type:
+            d = {k: request.POST.get(k) for k in
+                 ("display_name", "preferred_currency", "preferred_date_format", "timezone_name",
+                  "email_notifications", "warranty_reminder_days")}
+            if d.get("email_notifications") in ("true", "True", "1", "on"):
+                d["email_notifications"] = True
+            elif "email_notifications" in d:
+                d["email_notifications"] = False
+            if request.FILES.get("profile_photo") is not None:
+                user.profile_photo = request.FILES["profile_photo"]
+        else:
+            d = body(request)
         for field in ("display_name", "preferred_currency", "preferred_date_format", "timezone_name"):
             if field in d:
                 setattr(user, field, str(d[field])[:150])
