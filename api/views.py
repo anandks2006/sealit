@@ -242,7 +242,7 @@ def evidence_detail(request, pk):
     return JsonResponse({
         **_evidence_row(e), "duplicate_of": e.duplicate_of_id,
         "attachments": [{"id": a.pk, "name": a.file_name, "image": a.is_image,
-                         "url": f"/evidence/{e.pk}/files/{a.pk}/?inline=1"} for a in e.attachments.all()],
+                         "url": f"/api/evidence/{e.pk}/files/{a.pk}/"} for a in e.attachments.all()],
         "extracted": data, "confidence": (x.confidence_data if x else {}) or {},
         "raw_text": (x.raw_ocr_text if x else e.raw_text) or "",
         "error": (x.error_message if x else "") or "",
@@ -319,3 +319,913 @@ def evidence_review(request, pk):
         "warranty_end": w.end_date if w else None, "warranty": bool(w),
         "serial_duplicate": bool(r.get("serial_duplicate")),
     })
+
+
+# ------------------------------------------------------------------- auth --
+
+@require_POST
+def register_view(request):
+    from accounts.forms import RegisterForm
+
+    form = RegisterForm(body(request))
+    if not form.is_valid():
+        return JsonResponse({"error": "Check the highlighted fields.",
+                             "fields": {k: v[0] for k, v in form.errors.items()}}, status=400)
+    user = form.save()
+    login(request, user)
+    return JsonResponse({"user": user_json(user)}, status=201)
+
+
+@require_POST
+def password_reset_request(request):
+    """Email a reset link (manual mail body — no template dependency).
+    Always 200 (no account enumeration)."""
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.tokens import default_token_generator
+    from django.core.mail import send_mail
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    email = str(body(request).get("email", "")).strip().lower()
+    user = get_user_model().objects.filter(email__iexact=email, is_active=True).first()
+    if user is not None:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        reset_url = request.build_absolute_uri(f"/reset-password?uid={uid}&token={token}")
+        try:
+            send_mail("Sealit — reset your password",
+                      f"Open this link to set a new Sealit password:\n{reset_url}\n\n"
+                      "If you did not request this, ignore this email.",
+                      None, [user.email])
+        except Exception:
+            pass  # never reveal delivery state
+    return JsonResponse({"ok": True})
+
+
+@require_POST
+def password_reset_confirm(request):
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.forms import SetPasswordForm
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.http import urlsafe_base64_decode
+
+    d = body(request)
+    try:
+        uid = urlsafe_base64_decode(d.get("uid", "")).decode()
+        user = get_user_model().objects.get(pk=uid)
+    except Exception:
+        return JsonResponse({"error": "This reset link is invalid."}, status=400)
+    if not default_token_generator.check_token(user, d.get("token", "")):
+        return JsonResponse({"error": "This reset link has expired. Request a new one."}, status=400)
+    form = SetPasswordForm(user, {"new_password1": d.get("new_password1", ""), "new_password2": d.get("new_password2", "")})
+    if not form.is_valid():
+        return JsonResponse({"error": "Check the highlighted fields.",
+                             "fields": {k: v[0] for k, v in form.errors.items()}}, status=400)
+    form.save()
+    return JsonResponse({"ok": True})
+
+
+# ------------------------------------------------------------------ files --
+
+@api
+@require_GET
+def product_photo(request, pk):
+    p = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not p or not p.image:
+        return JsonResponse({"error": "Not found"}, status=404)
+    try:
+        return FileResponse(p.image.open("rb"), as_attachment=False)
+    except (FileNotFoundError, OSError):
+        return JsonResponse({"error": "File missing"}, status=404)
+
+
+@api
+@require_GET
+def evidence_file(request, pk, aid):
+    e = _owned_evidence(request, pk)
+    if not e:
+        return JsonResponse({"error": "Not found"}, status=404)
+    a = e.attachments.filter(pk=aid).first()
+    if not a:
+        return JsonResponse({"error": "Not found"}, status=404)
+    try:
+        return FileResponse(a.original_file.open("rb"),
+                            as_attachment=request.GET.get("download") == "1",
+                            filename=a.file_name,
+                            content_type=a.content_type or "application/octet-stream")
+    except (FileNotFoundError, OSError):
+        return JsonResponse({"error": "File missing"}, status=404)
+
+
+# --------------------------------------------------------------- purchases --
+
+def _purchase_row(p):
+    return {"id": p.pk, "retailer": p.retailer_name, "invoice": p.invoice_number,
+            "order": p.order_number, "date": p.purchase_date, "currency": p.currency,
+            "total": str(p.total) if p.total is not None else None, "source": p.source_type}
+
+
+@api
+def purchases(request):
+    from decimal import Decimal, InvalidOperation
+
+    from django.db import transaction
+
+    from purchases.models import Purchase, PurchaseItem
+
+    if request.method == "POST":
+        d = body(request)
+        items = d.get("items") or []
+        with transaction.atomic():
+            purchase = Purchase.objects.create(
+                owner=request.user,
+                retailer_name=str(d.get("retailer_name", ""))[:200],
+                invoice_number=str(d.get("invoice_number", ""))[:120],
+                order_number=str(d.get("order_number", ""))[:120],
+                purchase_date=_parse_date(d.get("purchase_date")),
+                currency=(str(d.get("currency") or "USD")[:3].upper()),
+                total=_parse_decimal(d.get("total")),
+                payment_method=str(d.get("payment_method", ""))[:120],
+                source_type=d.get("source_type") if d.get("source_type") in ("RETAIL_STORE", "MARKETPLACE", "MANUFACTURER", "SECOND_HAND", "GIFT", "OTHER") else "RETAIL_STORE",
+                notes=str(d.get("notes", "")),
+            )
+            for line in items:
+                if not isinstance(line, dict) or not str(line.get("description", "")).strip():
+                    continue
+                product = None
+                if line.get("product_id"):
+                    product = Product.objects.filter(pk=line["product_id"], owner=request.user).first()
+                    if product is None:
+                        return JsonResponse({"error": "A purchase item links to another user's product."}, status=400)
+                PurchaseItem.objects.create(
+                    purchase=purchase, product=product,
+                    description=str(line["description"])[:255],
+                    quantity=max(1, int(line.get("quantity") or 1)),
+                    unit_price=_parse_decimal(line.get("unit_price")),
+                )
+        return JsonResponse(_purchase_row(purchase), status=201)
+    q = request.GET.get("q", "").strip()
+    qs = Purchase.objects.filter(owner=request.user)
+    if q:
+        qs = qs.filter(Q(retailer_name__icontains=q) | Q(invoice_number__icontains=q) | Q(order_number__icontains=q))
+    return JsonResponse({"results": [_purchase_row(p) for p in qs.prefetch_related("items")[:100]]})
+
+
+@api
+@require_GET
+def purchase_detail(request, pk):
+    from purchases.models import Purchase
+
+    p = Purchase.objects.filter(pk=pk, owner=request.user).first()
+    if not p:
+        return JsonResponse({"error": "Not found"}, status=404)
+    return JsonResponse({**_purchase_row(p), "subtotal": str(p.subtotal) if p.subtotal is not None else None,
+                         "tax": str(p.tax) if p.tax is not None else None,
+                         "discount": str(p.discount) if p.discount is not None else None,
+                         "delivery_charge": str(p.delivery_charge) if p.delivery_charge is not None else None,
+                         "payment_method": p.payment_method, "notes": p.notes,
+                         "items": [{"id": i.pk, "description": i.description, "quantity": i.quantity,
+                                    "unit_price": str(i.unit_price) if i.unit_price is not None else None,
+                                    "product_id": i.product_id,
+                                    "product_name": i.product.name if i.product_id else None} for i in p.items.all()]})
+
+
+def _parse_date(value):
+    from datetime import datetime
+
+    if not value:
+        return None
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _parse_decimal(value):
+    from decimal import Decimal, InvalidOperation
+
+    if value in (None, ""):
+        return None
+    try:
+        return Decimal(str(value))
+    except InvalidOperation:
+        return None
+
+
+# ----------------------------------------------------------------- service --
+
+@api
+def service_records(request):
+    from django.core.exceptions import ValidationError
+
+    from servicing.models import ServiceRecord
+
+    if request.method == "POST":
+        d = body(request)
+        product = Product.objects.filter(pk=d.get("product_id"), owner=request.user).first()
+        if not product:
+            return JsonResponse({"error": "Choose one of your products."}, status=400)
+        record = ServiceRecord(
+            product=product, service_type=str(d.get("service_type", "REPAIR")),
+            service_date=_parse_date(d.get("service_date")) or timezone.localdate(),
+            provider=str(d.get("provider", ""))[:200], service_centre=str(d.get("service_centre", ""))[:200],
+            problem_description=str(d.get("problem_description", "")), diagnosis=str(d.get("diagnosis", "")),
+            work_performed=str(d.get("work_performed", "")), parts_replaced=str(d.get("parts_replaced", "")),
+            cost=_parse_decimal(d.get("cost")), currency=(str(d.get("currency") or "USD")[:3].upper()),
+            notes=str(d.get("notes", "")),
+        )
+        if d.get("warranty_claim_id"):
+            from warranties.models import WarrantyClaim
+
+            claim = WarrantyClaim.objects.filter(pk=d["warranty_claim_id"], product__owner=request.user).first()
+            if claim:
+                record.warranty_claim = claim
+        try:
+            record.full_clean()
+        except ValidationError as exc:
+            return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
+        record.save()
+        return JsonResponse({"id": record.pk}, status=201)
+    qs = ServiceRecord.objects.filter(product__owner=request.user).select_related("product")
+    if request.GET.get("product"):
+        qs = qs.filter(product_id=request.GET["product"])
+    return JsonResponse({"results": [
+        {"id": s.pk, "product_id": s.product_id, "product": s.product.name, "type": s.service_type,
+         "type_label": s.get_service_type_display(), "date": s.service_date, "provider": s.provider,
+         "work": s.work_performed, "cost": str(s.cost) if s.cost is not None else None, "currency": s.currency}
+        for s in qs[:100]]})
+
+
+# ---------------------------------------------------------------- ownership --
+
+def _ownership_row(e):
+    return {"id": e.pk, "product_id": e.product_id, "product": e.product.name,
+            "type": e.event_type, "type_label": e.get_event_type_display(), "date": e.event_date,
+            "previous": e.previous_owner_description, "new_owner": e.new_owner_description,
+            "description": e.description, "confirmation": e.get_confirmation_status_display(),
+            "transfer_status": e.transfer_status}
+
+
+@api
+def ownership(request):
+    from django.contrib.auth import get_user_model
+
+    from ownership.models import OwnershipEvent, OwnershipEventType
+    from ownership.services import create_transfer, record_ownership_event
+
+    if request.method == "POST":
+        from audit.services import log_action
+
+        d = body(request)
+        product = Product.objects.filter(pk=d.get("product_id"), owner=request.user).first()
+        if not product:
+            return JsonResponse({"error": "Choose one of your products."}, status=400)
+        event_type = d.get("event_type")
+        if event_type not in OwnershipEventType.values:
+            return JsonResponse({"error": "Invalid event type."}, status=400)
+        event_date = _parse_date(d.get("event_date")) or timezone.localdate()
+        try:
+            if d.get("transfer_product"):
+                recipient = get_user_model().objects.filter(
+                    email__iexact=str(d.get("transfer_recipient_email", "")).strip()).first()
+                if not recipient:
+                    return JsonResponse({"error": "That person does not have a Sealit account yet."}, status=400)
+                event = create_transfer(product, sender=request.user, recipient=recipient,
+                                        event_type=event_type, event_date=event_date,
+                                        description=str(d.get("description", "")))
+            else:
+                event = record_ownership_event(
+                    product, recorded_by=request.user, event_type=event_type, event_date=event_date,
+                    previous_owner_description=str(d.get("previous_owner_description", ""))[:255],
+                    new_owner_description=str(d.get("new_owner_description", ""))[:255],
+                    description=str(d.get("description", "")),
+                    confirmation_status=d.get("confirmation_status") or "USER_RECORDED")
+        except Exception as exc:
+            return JsonResponse({"error": str(getattr(exc, "message", exc))}, status=400)
+        log_action(request.user, "ownership.record_api", event, {"product_id": product.pk})
+        return JsonResponse(_ownership_row(event), status=201)
+    events = OwnershipEvent.objects.filter(product__owner=request.user).select_related("product")
+    received = OwnershipEvent.objects.filter(transfer_recipient=request.user, transfer_status="PENDING").select_related("product", "recorded_by")
+    sent = OwnershipEvent.objects.filter(recorded_by=request.user, transfer_status="PENDING").select_related("product", "transfer_recipient")
+    return JsonResponse({
+        "events": [_ownership_row(e) for e in events[:200]],
+        "pending_received": [_ownership_row(e) for e in received],
+        "pending_sent": [_ownership_row(e) for e in sent],
+        "products": [{"id": p.pk, "name": p.name} for p in request.user.products.all()[:200]],
+    })
+
+
+@api
+@require_POST
+def ownership_transfer_respond(request, pk, action):
+    from django.core.exceptions import ValidationError
+    from django.db.models import Q as _Q
+
+    from audit.services import log_action
+    from ownership.models import OwnershipEvent
+    from ownership.services import accept_transfer, cancel_transfer, reject_transfer
+
+    event = OwnershipEvent.objects.filter(_Q(transfer_recipient=request.user) | _Q(recorded_by=request.user), pk=pk).first()
+    if not event:
+        return JsonResponse({"error": "Not found"}, status=404)
+    fn = {"accept": accept_transfer, "reject": reject_transfer, "cancel": cancel_transfer}.get(action)
+    if fn is None:
+        return JsonResponse({"error": "Unknown action."}, status=400)
+    try:
+        fn(event, request.user)
+    except ValidationError as exc:
+        return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
+    log_action(request.user, f"ownership.transfer_{action}", event, {"product_id": event.product_id})
+    return JsonResponse({"ok": True, "transfer_status": event.transfer_status})
+
+
+# ----------------------------------------------------------------- passport --
+
+def _passport_json(product, permissions=None):
+    from passports.services import build_passport_context
+
+    ctx = build_passport_context(product)
+    today = timezone.localdate()
+
+    def allow(key):
+        return permissions is None or key in permissions
+
+    data = {"generated_at": str(ctx["generated_at"]), "permissions": permissions}
+    if allow("identity"):
+        data["product"] = {"id": product.pk, "name": product.name, "brand": product.brand, "model": product.model,
+                           "manufacturer": product.manufacturer, "model_number": product.model_number,
+                           "category": product.category.name if product.category_id else None,
+                           "status": product.get_current_status_display(), "description": product.description,
+                           "photo_url": f"/api/products/{product.pk}/photo/" if product.image else None}
+    if allow("identifiers"):
+        data["identifiers"] = [{"type": i.get_identifier_type_display(), "value": i.identifier_value} for i in ctx["identifiers"]]
+    if allow("acquisition"):
+        data["acquisition"] = {"method": product.get_acquisition_type_display(), "date": product.acquisition_date,
+                               "current_owner": ctx["current_owner"]}
+    if allow("purchase"):
+        data["purchases"] = [{**_purchase_row(p),
+                              "items": [{"description": i.description, "quantity": i.quantity,
+                                         "unit_price": str(i.unit_price) if i.unit_price is not None else None}
+                                        for i in ctx["purchase_items"] if i.purchase_id == p.pk]}
+                             for p in ctx["purchases"]]
+    if allow("documents"):
+        data["documents"] = [{"id": link.evidence_item.pk, "title": link.evidence_item.title or link.evidence_item.get_evidence_type_display(),
+                              "type": link.evidence_item.get_evidence_type_display(),
+                              "files": [{"id": a.pk, "name": a.file_name} for a in link.evidence_item.attachments.all()]}
+                             for link in ctx["evidence_links"]]
+    if allow("warranty"):
+        data["warranties"] = [warranty_json(w, today) for w in ctx["warranties"]]
+    if allow("service"):
+        data["service"] = [{"id": s.pk, "date": s.service_date, "type": s.get_service_type_display(),
+                            "provider": s.provider, "work": s.work_performed, "problem": s.problem_description}
+                           for s in ctx["services"]]
+    if allow("ownership"):
+        data["ownership"] = [_ownership_row(e) for e in ctx["ownership_events"]]
+    data["missing"] = product.missing_information()
+    return data
+
+
+@api
+@require_GET
+def passport_data(request, pk):
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    return JsonResponse(_passport_json(product))
+
+
+@api
+@require_GET
+def passport_pdf(request, pk):
+    from passports.pdf import generate_passport_pdf
+    from passports.sections import SECTION_KEYS
+    from passports.services import build_passport_context
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    requested = [s.strip() for s in request.GET.get("sections", "").split(",") if s.strip() in SECTION_KEYS]
+    sections = requested or SECTION_KEYS
+    passport_url = request.build_absolute_uri(f"/products/{pk}/passport")
+    buffer = generate_passport_pdf(product, sections, context=build_passport_context(product), passport_url=passport_url)
+    return FileResponse(buffer, as_attachment=True, filename=f"sealit-passport-{pk}.pdf", content_type="application/pdf")
+
+
+# ------------------------------------------------------------------ sharing --
+
+def _share_link_row(link, request=None):
+    row = {"id": link.pk, "product_id": link.product_id, "product": link.product.name,
+           "status": link.status, "accessible": link.is_accessible, "expires_at": link.expires_at,
+           "view_count": link.view_count, "max_views": link.max_views,
+           "has_password": bool(link.password_hash), "permissions": link.permissions}
+    return row
+
+
+@api
+def sharing(request):
+    from audit.services import log_action
+    from evidence.models import EvidenceAttachment
+    from sharing.models import PassportShare, ShareLink
+    from sharing.services import clean_permissions
+
+    if request.method == "POST":
+        return JsonResponse({"error": "Use /api/sharing/links/ or /api/sharing/shares/."}, status=400)
+    links = ShareLink.objects.filter(owner=request.user).select_related("product")
+    shares = PassportShare.objects.filter(owner=request.user).select_related("product", "recipient_user")
+    received = PassportShare.objects.filter(recipient_user=request.user, status="ACTIVE").select_related("product", "owner")
+    return JsonResponse({
+        "links": [_share_link_row(l) for l in links],
+        "shares": [{"id": s.pk, "product_id": s.product_id, "product": s.product.name,
+                    "recipient_email": s.recipient_email, "status": s.status, "permissions": s.permissions} for s in shares],
+        "received": [{"id": s.pk, "product_id": s.product_id, "product": s.product.name,
+                      "from_email": s.owner.email, "permissions": s.permissions} for s in received],
+        "products": [{"id": p.pk, "name": p.name} for p in request.user.products.all()[:200]],
+        "documents": [{"id": a.pk, "name": f"{a.evidence_item.title or 'Evidence'} — {a.file_name}", "product_id": None}
+                      for a in EvidenceAttachment.objects.filter(evidence_item__owner=request.user,
+                                                                 evidence_item__associations__product__isnull=False)
+                      .select_related("evidence_item").distinct()[:200]],
+    })
+
+
+def _valid_doc_ids(request, product, raw_ids):
+    from evidence.models import EvidenceAttachment
+
+    valid = {str(a.pk) for a in EvidenceAttachment.objects.filter(
+        evidence_item__owner=request.user, evidence_item__associations__product=product)}
+    return [int(i) for i in (raw_ids or []) if str(i) in valid]
+
+
+@api
+@require_POST
+def sharing_create_link(request):
+    from datetime import timedelta
+
+    from audit.services import log_action
+    from sharing.models import ShareLink
+    from sharing.services import clean_permissions
+
+    d = body(request)
+    product = Product.objects.filter(pk=d.get("product_id"), owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Choose one of your products."}, status=400)
+    permissions = clean_permissions(d.get("sections") or [])
+    if not permissions:
+        return JsonResponse({"error": "Select at least one section to share."}, status=400)
+    expires_at = None
+    if d.get("expires_in_days"):
+        try:
+            expires_at = timezone.now() + timedelta(days=max(1, int(d["expires_in_days"])))
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "expires_in_days must be a number."}, status=400)
+    max_views = None
+    if d.get("max_views"):
+        try:
+            max_views = max(1, int(d["max_views"]))
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "max_views must be a number."}, status=400)
+    link, raw_token = ShareLink.create_for(
+        product=product, owner=request.user, permissions=permissions,
+        document_ids=_valid_doc_ids(request, product, d.get("document_ids")),
+        password=(str(d.get("password")) or None) if d.get("password") else None,
+        expires_at=expires_at, max_views=max_views)
+    log_action(request.user, "sharing.link_create", link, {"product_id": product.pk})
+    return JsonResponse({**_share_link_row(link), "url": request.build_absolute_uri(f"/s/{raw_token}/")}, status=201)
+
+
+@api
+@require_POST
+def sharing_create_share(request):
+    from django.contrib.auth import get_user_model
+
+    from audit.services import log_action
+    from sharing.models import PassportShare
+    from sharing.services import clean_permissions
+
+    d = body(request)
+    product = Product.objects.filter(pk=d.get("product_id"), owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Choose one of your products."}, status=400)
+    permissions = clean_permissions(d.get("sections") or [])
+    if not permissions:
+        return JsonResponse({"error": "Select at least one section to share."}, status=400)
+    recipient = get_user_model().objects.filter(email__iexact=str(d.get("recipient_email", "")).strip()).first()
+    if recipient is None:
+        return JsonResponse({"error": "That person does not have a Sealit account yet.", "fields": {"recipient_email": "No such account."}}, status=400)
+    if recipient == request.user:
+        return JsonResponse({"error": "You cannot share with yourself."}, status=400)
+    share = PassportShare.objects.create(
+        product=product, owner=request.user, recipient_user=recipient, recipient_email=recipient.email,
+        permissions=permissions, document_ids=_valid_doc_ids(request, product, d.get("document_ids")))
+    log_action(request.user, "sharing.user_create", share, {"product_id": product.pk})
+    return JsonResponse({"id": share.pk, "recipient_email": recipient.email}, status=201)
+
+
+@api
+@require_POST
+def sharing_revoke_link(request, pk):
+    from audit.services import log_action
+    from sharing.models import ShareLink
+
+    link = ShareLink.objects.filter(pk=pk, owner=request.user).first()
+    if not link:
+        return JsonResponse({"error": "Not found"}, status=404)
+    link.revoke()
+    log_action(request.user, "sharing.link_revoke", link)
+    return JsonResponse({"ok": True})
+
+
+@api
+@require_POST
+def sharing_revoke_share(request, pk):
+    from audit.services import log_action
+    from sharing.models import PassportShare
+
+    share = PassportShare.objects.filter(pk=pk, owner=request.user).first()
+    if not share:
+        return JsonResponse({"error": "Not found"}, status=404)
+    share.revoke()
+    log_action(request.user, "sharing.user_revoke", share)
+    return JsonResponse({"ok": True})
+
+
+def _public_link_or_error(request, token, for_file=False):
+    """Resolve + gate a public share link. Returns (link, error_response)."""
+    from sharing.services import resolve_link
+
+    link = resolve_link(token)
+    if link is None or not link.is_accessible:
+        return None, JsonResponse({"error": "This link is unavailable (revoked, expired, or views used up)."}, status=404)
+    if link.password_hash and not request.session.get(f"share_verified_{link.pk}"):
+        return None, JsonResponse({"password_required": True}, status=401)
+    return link, None
+
+
+@require_GET
+def public_passport(request, token):
+    from audit.services import log_action
+
+    link, error = _public_link_or_error(request, token)
+    if error:
+        return error
+    link.view_count += 1
+    link.save(update_fields=["view_count"])
+    log_action(link.owner, "sharing.link_view", link)
+    return JsonResponse(_passport_json(link.product, permissions=link.permissions))
+
+
+@require_POST
+def public_passport_unlock(request, token):
+    from sharing.services import resolve_link
+
+    link = resolve_link(token)
+    if link is None or not link.is_accessible:
+        return JsonResponse({"error": "This link is unavailable."}, status=404)
+    if not link.check_password(str(body(request).get("password", ""))):
+        return JsonResponse({"error": "Incorrect password."}, status=400)
+    request.session[f"share_verified_{link.pk}"] = True
+    return JsonResponse({"ok": True})
+
+
+@require_GET
+def public_passport_file(request, token, aid):
+    link, error = _public_link_or_error(request, token, for_file=True)
+    if error:
+        return error
+    if "documents" not in (link.permissions or []) or int(aid) not in (link.document_ids or []):
+        return JsonResponse({"error": "Not shared."}, status=404)
+    from evidence.models import EvidenceAttachment
+
+    a = EvidenceAttachment.objects.filter(pk=aid).first()
+    if not a:
+        return JsonResponse({"error": "Not found"}, status=404)
+    try:
+        return FileResponse(a.original_file.open("rb"), as_attachment=True, filename=a.file_name)
+    except (FileNotFoundError, OSError):
+        return JsonResponse({"error": "File missing"}, status=404)
+
+
+@require_GET
+def public_passport_image(request, token):
+    link, error = _public_link_or_error(request, token)
+    if error:
+        return error
+    if not ({"image", "identity"} & set(link.permissions or [])) or not link.product.image:
+        return JsonResponse({"error": "Not found"}, status=404)
+    try:
+        return FileResponse(link.product.image.open("rb"), as_attachment=False)
+    except (FileNotFoundError, OSError):
+        return JsonResponse({"error": "File missing"}, status=404)
+
+
+@api
+@require_GET
+def received_passport(request, pk):
+    from sharing.models import PassportShare
+
+    share = PassportShare.objects.filter(pk=pk, recipient_user=request.user, status="ACTIVE").first()
+    if not share:
+        return JsonResponse({"error": "Not found"}, status=404)
+    return JsonResponse(_passport_json(share.product, permissions=share.permissions))
+
+
+# -------------------------------------------------------------------- gmail --
+
+def _gmail_connection(request):
+    return getattr(request.user, "gmail_connection", None)
+
+
+@api
+@require_GET
+def gmail_status(request):
+    from django.urls import reverse
+
+    from integrations.gmail_service import app_credentials, is_configured
+    from integrations.models import GoogleAppConfig
+
+    connection = _gmail_connection(request)
+    config = GoogleAppConfig.get_solo()
+    if config.is_configured:
+        source = "database"
+    elif is_configured():
+        source = "environment"
+    else:
+        source = ""
+    client_id, _secret = app_credentials()
+    return JsonResponse({
+        "configured": is_configured(), "source": source,
+        "redirect_uri": request.build_absolute_uri(reverse("integrations:callback")),
+        "login_redirect_uri": request.build_absolute_uri("/accounts/google/callback/"),
+        "is_staff": request.user.is_staff,
+        "app_client_id": client_id if request.user.is_staff else "",
+        "connection": ({"status": connection.status, "email": connection.email_address,
+                        "connected_at": connection.connected_at, "last_sync_at": connection.last_sync_at}
+                       if connection else None),
+    })
+
+
+@api
+@require_POST
+def gmail_app_config_save(request):
+    from audit.services import log_action
+    from integrations.models import GoogleAppConfig
+
+    if not request.user.is_staff:
+        return JsonResponse({"error": "Only staff can configure the Gmail app credentials."}, status=403)
+    d = body(request)
+    client_id = str(d.get("client_id", "")).strip()
+    if not client_id:
+        return JsonResponse({"error": "Client ID is required."}, status=400)
+    config = GoogleAppConfig.get_solo()
+    config.client_id = client_id
+    if str(d.get("client_secret", "")).strip():
+        config.set_client_secret(str(d["client_secret"]).strip())
+    config.save()
+    log_action(request.user, "gmail.app_config_save", config)
+    return JsonResponse({"ok": True, "configured": config.is_configured})
+
+
+def _gmail_payload_or_error(request):
+    from integrations.crypto import decrypt_credentials, encrypt_credentials
+    from integrations.gmail_service import refresh_payload
+    from integrations.models import GmailConnection
+
+    connection = _gmail_connection(request)
+    if not connection or connection.status != GmailConnection.Status.CONNECTED or not connection.encrypted_credentials:
+        return None, None, JsonResponse({"error": "Connect Gmail first."}, status=400)
+    payload = decrypt_credentials(connection.encrypted_credentials)
+    if not payload:
+        connection.status = GmailConnection.Status.EXPIRED
+        connection.save(update_fields=["status"])
+        return None, None, JsonResponse({"error": "Stored Gmail credentials could not be read. Reconnect Gmail."}, status=400)
+    try:
+        refreshed, was = refresh_payload(payload)
+    except Exception:
+        connection.status = GmailConnection.Status.EXPIRED
+        connection.save(update_fields=["status"])
+        return None, None, JsonResponse({"error": "Gmail connection expired or revoked. Reconnect Gmail."}, status=400)
+    if was:
+        connection.encrypted_credentials = encrypt_credentials(refreshed)
+        connection.save(update_fields=["encrypted_credentials"])
+        payload = refreshed
+    return connection, payload, None
+
+
+@api
+@require_POST
+def gmail_disconnect(request):
+    import urllib.parse
+    import urllib.request
+
+    from audit.services import log_action
+    from integrations.crypto import decrypt_credentials
+
+    connection = _gmail_connection(request)
+    if connection:
+        try:
+            payload = decrypt_credentials(connection.encrypted_credentials)
+            token = payload.get("refresh_token") or payload.get("token")
+            if token:
+                data = urllib.parse.urlencode({"token": token}).encode()
+                urllib.request.urlopen("https://oauth2.googleapis.com/revoke", data=data, timeout=10)
+        except Exception:
+            pass
+        connection.disconnect()
+        log_action(request.user, "gmail.disconnect", connection)
+    return JsonResponse({"ok": True})
+
+
+@api
+@require_GET
+def gmail_messages(request):
+    from integrations.gmail_service import GmailNotConfigured, list_messages
+
+    connection, payload, error = _gmail_payload_or_error(request)
+    if error:
+        return error
+    try:
+        found = list_messages(payload, query=request.GET.get("q", ""), max_results=20)
+    except GmailNotConfigured as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception:
+        from integrations.models import GmailConnection
+
+        connection.status = GmailConnection.Status.EXPIRED
+        connection.save(update_fields=["status"])
+        return JsonResponse({"error": "Could not list Gmail messages. Reconnect Gmail."}, status=400)
+    connection.last_sync_at = timezone.now()
+    connection.save(update_fields=["last_sync_at"])
+    already = set(connection.imports.values_list("gmail_message_id", flat=True))
+    return JsonResponse({"messages": [
+        {"id": m["id"], "subject": m["subject"], "from": m["from"], "snippet": m["snippet"],
+         "attachments": [a["filename"] for a in m["attachments"]], "imported": m["id"] in already}
+        for m in found]})
+
+
+@api
+@require_POST
+def gmail_import(request):
+    from audit.services import log_action
+    from integrations.gmail_service import fetch_message, import_message
+
+    connection, payload, error = _gmail_payload_or_error(request)
+    if error:
+        return error
+    imported = skipped = 0
+    for message_id in body(request).get("message_ids") or []:
+        try:
+            message = fetch_message(payload, str(message_id))
+            _item, created = import_message(request.user, connection, message)
+            imported += int(created)
+            skipped += int(not created)
+        except Exception:
+            skipped += 1
+    log_action(request.user, "gmail.import", connection, {"imported": imported, "skipped": skipped})
+    return JsonResponse({"imported": imported, "skipped": skipped})
+
+
+# ------------------------------------------------------------- notifications --
+
+def _notification_row(n):
+    return {"id": n.pk, "type": n.notification_type, "type_label": n.get_notification_type_display(),
+            "title": n.title, "message": n.message, "due_date": n.due_date,
+            "read": n.read_at is not None, "created_at": n.created_at}
+
+
+@api
+def notifications(request):
+    from notifications.models import Notification
+
+    if request.method == "POST":
+        d = body(request)
+        title = str(d.get("title", "")).strip()[:200]
+        if not title:
+            return JsonResponse({"error": "Title is required."}, status=400)
+        ntype = d.get("notification_type") if d.get("notification_type") in (Notification.Type.CUSTOM, Notification.Type.MAINTENANCE) else Notification.Type.CUSTOM
+        note = Notification.objects.create(
+            user=request.user, notification_type=ntype, title=title,
+            message=str(d.get("message", "")), due_date=_parse_date(d.get("due_date")))
+        return JsonResponse(_notification_row(note), status=201)
+    qs = request.user.notifications.all()[:100]
+    return JsonResponse({"results": [_notification_row(n) for n in qs],
+                         "unread": request.user.notifications.filter(read_at__isnull=True).count()})
+
+
+@api
+@require_POST
+def notification_mark_read(request, pk):
+    request.user.notifications.filter(pk=pk).update(read_at=timezone.now())
+    return JsonResponse({"ok": True})
+
+
+@api
+@require_POST
+def notification_mark_all_read(request):
+    request.user.notifications.filter(read_at__isnull=True).update(read_at=timezone.now())
+    return JsonResponse({"ok": True})
+
+
+# ------------------------------------------------------------------ account --
+
+@api
+def profile(request):
+    user = request.user
+    if request.method == "POST":
+        d = body(request)
+        if isinstance(request.FILES.get("profile_photo"), object) and request.FILES.get("profile_photo") is not None:
+            user.profile_photo = request.FILES["profile_photo"]
+        for field in ("display_name", "preferred_currency", "preferred_date_format", "timezone_name"):
+            if field in d:
+                setattr(user, field, str(d[field])[:150])
+        if "email_notifications" in d:
+            user.email_notifications = bool(d["email_notifications"])
+        if "warranty_reminder_days" in d:
+            try:
+                user.warranty_reminder_days = max(0, int(d["warranty_reminder_days"]))
+            except (TypeError, ValueError):
+                pass
+        try:
+            user.full_clean()
+        except Exception as exc:
+            return JsonResponse({"error": str(getattr(exc, "message_dict", exc))}, status=400)
+        user.save()
+        return JsonResponse(_profile_row(user))
+    return JsonResponse(_profile_row(user))
+
+
+def _profile_row(user):
+    return {"email": user.email, "display_name": user.display_name,
+            "preferred_currency": user.preferred_currency, "preferred_date_format": user.preferred_date_format,
+            "timezone_name": user.timezone_name, "email_notifications": user.email_notifications,
+            "warranty_reminder_days": user.warranty_reminder_days, "has_usable_password": user.has_usable_password(),
+            "created_at": user.created_at, "has_photo": bool(user.profile_photo)}
+
+
+@api
+@require_POST
+def password_change(request):
+    from django.contrib.auth.forms import PasswordChangeForm
+
+    d = body(request)
+    form = PasswordChangeForm(request.user, {"old_password": d.get("old_password", ""),
+                                              "new_password1": d.get("new_password1", ""),
+                                              "new_password2": d.get("new_password2", "")})
+    if not form.is_valid():
+        return JsonResponse({"error": "Check the highlighted fields.",
+                             "fields": {k: v[0] for k, v in form.errors.items()}}, status=400)
+    form.save()
+    return JsonResponse({"ok": True})
+
+
+@api
+@require_POST
+def set_password(request):
+    from django.contrib.auth.forms import SetPasswordForm
+
+    if request.user.has_usable_password():
+        return JsonResponse({"error": "You already have a password — use Change password."}, status=400)
+    d = body(request)
+    form = SetPasswordForm(request.user, {"new_password1": d.get("new_password1", ""),
+                                          "new_password2": d.get("new_password2", "")})
+    if not form.is_valid():
+        return JsonResponse({"error": "Check the highlighted fields.",
+                             "fields": {k: v[0] for k, v in form.errors.items()}}, status=400)
+    form.save()
+    return JsonResponse({"ok": True})
+
+
+@api
+@require_GET
+def export_data(request):
+    from accounts.export_service import build_export_zip
+
+    from audit.services import log_action
+
+    log_action(request.user, "account.export")
+    return build_export_zip(request.user)
+
+
+@api
+@require_POST
+def delete_account(request):
+    from django.contrib.auth import logout as auth_logout
+
+    from audit.services import log_action
+    from evidence.models import EvidenceAttachment
+
+    if str(body(request).get("confirmation", "")).strip().upper() != "DELETE":
+        return JsonResponse({"error": "Type DELETE to confirm."}, status=400)
+    user = request.user
+    log_action(user, "account.delete_requested")
+    for attachment in EvidenceAttachment.objects.filter(evidence_item__owner=user):
+        try:
+            attachment.original_file.delete(save=False)
+        except Exception:
+            pass
+    if user.profile_photo:
+        try:
+            user.profile_photo.delete(save=False)
+        except Exception:
+            pass
+    auth_logout(request)
+    user.delete()
+    return JsonResponse({"ok": True})

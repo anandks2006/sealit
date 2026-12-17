@@ -65,3 +65,85 @@ class EvidenceApiTests(TestCase):
         self.assertEqual(other.get(f"/api/evidence/{pk}/").status_code, 404)
         self.assertEqual(other.post(f"/api/evidence/{pk}/review/", {"action": "reject"}, content_type="application/json").status_code, 404)
         self.assertEqual(other.get("/api/evidence/").json()["results"], [])
+
+
+class ApiPortedModulesTests(TestCase):
+    """Endpoints added when the React app became the only frontend."""
+
+    def setUp(self):
+        self.u = User.objects.create_user("m@x.com", "pw-Aa1!xyz")
+        self.other = User.objects.create_user("n@x.com", "pw-Aa1!xyz")
+        self.p = Product.objects.create(owner=self.u, name="Camera")
+        self.c = Client()
+        self.c.login(username="m@x.com", password="pw-Aa1!xyz")
+
+    def test_register_and_profile(self):
+        c = Client()
+        c.get("/api/session/")
+        tok = c.cookies["csrftoken"].value
+        r = c.post("/api/register/", {"email": "new@x.com", "display_name": "New",
+                                      "password1": "Str0ng!Passw0rd", "password2": "Str0ng!Passw0rd"},
+                   content_type="application/json", HTTP_X_CSRFTOKEN=tok)
+        self.assertEqual(r.status_code, 201, r.content)
+        r = c.post("/api/profile/", {"display_name": "Renamed", "preferred_currency": "EUR"},
+                   content_type="application/json", HTTP_X_CSRFTOKEN=tok)
+        self.assertEqual(r.json()["display_name"], "Renamed")
+        self.assertEqual(r.json()["preferred_currency"], "EUR")
+
+    def test_purchase_create_and_scope(self):
+        r = self.c.post("/api/purchases/", {"retailer_name": "Shop", "invoice_number": "INV-1",
+                                            "total": "100.00", "items": [{"description": "Cam", "quantity": 1,
+                                            "unit_price": "100.00", "product_id": self.p.pk}]},
+                        content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        other = Client(); other.login(username="n@x.com", password="pw-Aa1!xyz")
+        self.assertEqual(other.get(f"/api/purchases/{r.json()['id']}/").status_code, 404)
+        bad = self.c.post("/api/purchases/", {"items": [{"description": "X", "product_id": 99999}]},
+                          content_type="application/json")
+        self.assertEqual(bad.status_code, 400)
+
+    def test_service_create_and_ownership_event(self):
+        r = self.c.post("/api/service/", {"product_id": self.p.pk, "service_type": "REPAIR",
+                                          "service_date": "2026-12-01", "provider": "FixIt",
+                                          "work_performed": "Cleaned"}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        r = self.c.post("/api/ownership/", {"product_id": self.p.pk, "event_type": "GIFT",
+                                            "event_date": "2026-12-01", "previous_owner_description": "Aunt",
+                                            "new_owner_description": "Me"}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(self.c.get("/api/ownership/").json()["events"][0]["previous"], "Aunt")
+
+    def test_sharing_link_lifecycle_and_public_scope(self):
+        r = self.c.post("/api/sharing/links/", {"product_id": self.p.pk, "sections": ["identity"]},
+                        content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        url = r.json()["url"]
+        token = url.rstrip("/").split("/")[-1]
+        pub = Client()
+        data = pub.get(f"/api/public/passports/{token}/").json()
+        self.assertEqual(data["product"]["name"], "Camera")
+        self.assertNotIn("warranties", data)
+        self.assertEqual(pub.post(f"/api/sharing/links/{r.json()['id']}/revoke/", {}, content_type="application/json").status_code, 401)
+        self.assertEqual(self.c.post(f"/api/sharing/links/{r.json()['id']}/revoke/", {}, content_type="application/json").status_code, 200)
+        self.assertEqual(Client().get(f"/api/public/passports/{token}/").status_code, 404)
+
+    def test_gmail_status_and_staff_only_app_config(self):
+        staff = User.objects.create_superuser("admin@x.com", "pw-Aa1!xyz")
+        r = self.c.get("/api/gmail/status/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("redirect_uri", r.json())
+        self.assertEqual(self.c.post("/api/gmail/app-config/", {"client_id": "x"}, content_type="application/json").status_code, 403)
+        admin = Client(); admin.login(username="admin@x.com", password="pw-Aa1!xyz")
+        r = admin.post("/api/gmail/app-config/", {"client_id": "cid", "client_secret": "sec"}, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(admin.get("/api/gmail/status/").json()["configured"])
+
+    def test_notifications_and_passport_pdf(self):
+        r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
+                        content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        data = self.c.get(f"/api/products/{self.p.pk}/passport/").json()
+        self.assertEqual(data["product"]["name"], "Camera")
+        pdf = self.c.get(f"/api/products/{self.p.pk}/passport.pdf?sections=identity&warranty")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertTrue(b"".join(pdf.streaming_content).startswith(b"%PDF"))
