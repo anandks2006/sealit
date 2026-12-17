@@ -7,4 +7,5 @@ staticfiles/
 .env
 *.log
 screenshots/
+.claude/
 scripts/_demo_info.json
