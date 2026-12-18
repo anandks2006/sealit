@@ -104,25 +104,56 @@ def warp_document(gray):
         return gray, False
 
 
-def deskew(gray, max_angle=15.0):
-    """Correct small rotations via minimum-area rectangle of thresholded text."""
-    coords = np.column_stack(np.where(gray < 200))
-    if len(coords) < 100:
+def _text_mask(gray, width=480):
+    """Dark text pixels on the paper, on a small copy (angle search needs no detail)."""
+    scale = min(1.0, width / gray.shape[1])
+    small = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else gray
+    blur = cv2.GaussianBlur(small, (5, 5), 0)
+    # Paper = biggest bright blob, so a dark table doesn't count as "text".
+    _, bright = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    bright = cv2.morphologyEx(bright, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(bright)
+    paper = np.zeros_like(bright)
+    if count > 1:
+        paper[labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))] = 255
+    paper = cv2.erode(paper, np.ones((9, 9), np.uint8))
+    text = cv2.adaptiveThreshold(small, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 15, 12)
+    return cv2.bitwise_and(text, paper)
+
+
+def estimate_text_angle(gray):
+    """Degrees (-90..90] the text lines are tilted, by maximising row-profile
+    variance over rotations (coarse 2 deg, then 0.25 deg). 0.0 if too little text."""
+    mask = _text_mask(gray)
+    if cv2.countNonZero(mask) < 150:
+        return 0.0
+    # Pad to a square so rotating by any angle keeps all text in view.
+    side = max(mask.shape)
+    canvas = np.zeros((side, side), np.uint8)
+    canvas[: mask.shape[0], : mask.shape[1]] = mask
+    canvas = cv2.resize(canvas, (240, 240), interpolation=cv2.INTER_AREA)
+
+    def score(angle):
+        m = cv2.getRotationMatrix2D((120, 120), angle, 1.0)
+        rows = cv2.warpAffine(canvas, m, (240, 240)).sum(axis=1, dtype=np.float32)
+        return float(np.var(np.diff(rows)))  # sharp line/gap edges => high
+
+    coarse = max(range(-90, 90, 2), key=score)
+    return float(max((coarse + d / 4 for d in range(-8, 9)), key=score))
+
+
+def deskew(gray, max_angle=90.0):
+    """Straighten text lines (any tilt up to max_angle) on a canvas big enough to keep the page."""
+    angle = estimate_text_angle(gray)
+    if abs(angle) > max_angle or abs(angle) < 0.5:
         return gray, 0.0
-    # np.where gives (row, col) -> convert to (x, y) as float32 for minAreaRect
-    points = coords[:, ::-1].astype(np.float32)
-    try:
-        rect = cv2.minAreaRect(points)
-    except cv2.error:
-        return gray, 0.0
-    angle = rect[-1]
-    if angle < -45:
-        angle = 90 + angle
-    if abs(angle) > max_angle or abs(angle) < 0.3:
-        return gray, 0.0
-    (cx, cy), _, _ = rect
-    matrix = cv2.getRotationMatrix2D((cx, cy), -angle, 1.0)
-    rotated = cv2.warpAffine(gray, matrix, gray.shape[::-1], flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    h, w = gray.shape
+    matrix = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    cos, sin = abs(matrix[0, 0]), abs(matrix[0, 1])
+    nw, nh = int(h * sin + w * cos), int(h * cos + w * sin)
+    matrix[0, 2] += nw / 2 - w / 2
+    matrix[1, 2] += nh / 2 - h / 2
+    rotated = cv2.warpAffine(gray, matrix, (nw, nh), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     return rotated, float(angle)
 
 

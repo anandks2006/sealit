@@ -12,8 +12,8 @@ from .extraction import extract_fields
 from .structured import qr_fields
 from .preprocess import load_image, preprocess_image
 
-# OCRia is robust to raw pixels: warp + contrast only (~0.3 s). Full pipeline is the retry.
-FAST_OPTIONS = {"deskew": False, "denoise": False, "threshold": False, "upscale": False}
+# OCRia is robust to raw pixels: warp + deskew + contrast (~0.3 s). Full pipeline is the retry.
+FAST_OPTIONS = {"denoise": False, "threshold": False, "upscale": False}
 FAST_MIN_FIELDS = 4
 
 logger = logging.getLogger(__name__)

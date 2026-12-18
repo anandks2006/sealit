@@ -278,3 +278,29 @@ class StructuredSourceTests(SimpleTestCase):
         from ocr_engine.structured import qr_fields
 
         self.assertEqual(qr_fields(np.full((200, 200), 255, dtype="uint8")), ({}, {}))
+
+
+class TextAngleTests(SimpleTestCase):
+    def _page(self, angle):
+        page = np.full((700, 500), 235, dtype="uint8")
+        for row in range(12):
+            cv2.putText(page, f"ITEM {row} QTY 2  {row * 37 + 9}.00", (30, 60 + row * 48),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, 20, 2)
+        bg = np.full((900, 700), 60, dtype="uint8")
+        bg[100:800, 100:600] = page
+        m = cv2.getRotationMatrix2D((350, 450), angle, 1.0)
+        return cv2.warpAffine(bg, m, (700, 900), borderValue=60)
+
+    def test_tilt_is_found_on_dark_table(self):
+        from ocr_engine.preprocess import estimate_text_angle
+
+        for angle in (0, 8, -20, 33):
+            got = estimate_text_angle(self._page(angle))
+            self.assertAlmostEqual(got, -angle, delta=1.5)
+
+    def test_deskew_keeps_page_in_frame(self):
+        from ocr_engine.preprocess import deskew
+
+        out, angle = deskew(self._page(25))
+        self.assertAlmostEqual(angle, -25, delta=1.5)
+        self.assertGreaterEqual(out.shape[0], 900)
