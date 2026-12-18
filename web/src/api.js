@@ -8,6 +8,7 @@ export async function api(path, body) {
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong'), { status: res.status, fields: data.fields })
+  const fallback = res.status === 403 ? 'Session expired or origin check failed — please refresh the page and try again.' : 'Something went wrong'
+  if (!res.ok) throw Object.assign(new Error(data.error || fallback), { status: res.status, fields: data.fields })
   return data
 }

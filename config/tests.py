@@ -1,4 +1,4 @@
-from django.test import Client, SimpleTestCase, TestCase
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from config.settings import _database_from_url
 
@@ -39,6 +39,32 @@ class HealthAndPwaTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = b"".join(response.streaming_content).decode("utf-8", errors="replace")
         self.assertIn("sealit-v3", body)
+
+    @override_settings(
+        SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"),
+        CSRF_TRUSTED_ORIGINS=["https://*.ngrok-free.dev"],
+        ALLOWED_HOSTS=["*"],
+    )
+    def test_login_succeeds_behind_tls_tunnel(self):
+        """Regression: POST /api/login/ via ngrok failed CSRF origin checks
+        (browser Origin https://… vs Django seeing http://)."""
+        import json
+
+        from accounts.models import User
+
+        User.objects.create_user(email="tun@x.com", password="pw-Aa1!xyz")
+        client = Client(enforce_csrf_checks=True, HTTP_HOST="grunt-dab-fleshy.ngrok-free.dev",
+                        HTTP_X_FORWARDED_PROTO="https")
+        client.get("/api/session/", HTTP_ORIGIN="https://grunt-dab-fleshy.ngrok-free.dev")
+        token = client.cookies["csrftoken"].value
+        response = client.post(
+            "/api/login/", json.dumps({"email": "tun@x.com", "password": "pw-Aa1!xyz"}),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=token,
+            HTTP_ORIGIN="https://grunt-dab-fleshy.ngrok-free.dev",
+            HTTP_X_FORWARDED_PROTO="https",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
 
     def test_spa_shell_links_manifest(self):
         # The React index (served at /) declares the PWA manifest.
