@@ -9,6 +9,7 @@ import logging
 
 from .engines import EngineUnavailable, get_engine
 from .extraction import extract_fields
+from .structured import qr_fields
 from .preprocess import load_image, preprocess_image
 
 # OCRia is robust to raw pixels: warp + contrast only (~0.3 s). Full pipeline is the retry.
@@ -83,6 +84,7 @@ def process_evidence_item(item, engine_name=None, preprocess_options=None):
     engine_label = "none"
     engine_version = ""
     metadata = {"preprocess_options": preprocess_options or {}}
+    structured, structured_conf = {}, {}
     try:
         if item.raw_text and not attachment:
             raw_text = item.raw_text
@@ -121,16 +123,24 @@ def process_evidence_item(item, engine_name=None, preprocess_options=None):
             except ValueError as exc:
                 raise EngineUnavailable(str(exc)) from exc
             metadata["preprocess_options"] = preprocess_options or {}
-            raw_text = engine.run(processed)
-            if fast and len(extract_fields(raw_text)[0]) < FAST_MIN_FIELDS:
+            structured, structured_conf = qr_fields(image)
+            if structured:
+                metadata["structured_source"] = sorted(structured)
+            if {"invoice_number", "purchase_date", "total"} <= set(structured):
+                raw_text = ""  # QR carried the essentials: skip OCR entirely
+            else:
+                raw_text = engine.run(processed)
+            if fast and raw_text and len(extract_fields(raw_text)[0]) < FAST_MIN_FIELDS:
                 # Fast pass looked weak: retry once with the full pipeline.
-                processed, metadata = preprocess_image(image)
-                metadata["fast_pass_retried"] = True
+                processed, retry_meta = preprocess_image(image)
+                metadata.update(retry_meta, fast_pass_retried=True)
                 raw_text = engine.run(processed)
         else:
             raise EngineUnavailable(f"Unsupported file type for OCR: {attachment.file_name}")
 
         data, confidence = extract_fields(raw_text)
+        data.update(structured)  # QR/barcode values are exact; they win over OCR
+        confidence.update(structured_conf)
         extraction = EvidenceExtraction.objects.create(
             evidence_item=item,
             extraction_engine=engine_label,

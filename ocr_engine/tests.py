@@ -241,3 +241,40 @@ class OcriaEngineTests(TestCase):
         with mock.patch.object(OcriaEngine, "_parser", None), mock.patch.dict(sys.modules, {"liteparse": None}):
             with self.assertRaises(EngineUnavailable):
                 OcriaEngine().run(np.zeros((8, 8), dtype="uint8"))
+
+
+class StructuredSourceTests(SimpleTestCase):
+    def test_jsonld_order_email(self):
+        from ocr_engine.structured import jsonld_fields
+
+        html = ('<script type="application/ld+json">{"@context":"http://schema.org","@type":"Order",'
+                '"orderNumber":"112-777","orderDate":"2025-03-12T10:00:00Z","priceCurrency":"INR",'
+                '"price":"4999.00","seller":{"@type":"Organization","name":"Acme Store"}}</script>')
+        data, conf = jsonld_fields(html)
+        self.assertEqual(data, {"order_number": "112-777", "retailer": "Acme Store", "currency": "INR",
+                                "total": "4999.00", "purchase_date": "2025-03-12"})
+        self.assertGreaterEqual(min(conf.values()), 0.9)
+
+    def test_gst_einvoice_qr_roundtrip(self):
+        import base64
+        import json
+
+        import qrcode
+
+        from ocr_engine.structured import qr_fields
+
+        def b64(obj):
+            return base64.urlsafe_b64encode(json.dumps(obj).encode()).decode().rstrip("=")
+
+        payload = {"data": json.dumps({"SellerGstin": "29ABCDE1234F1Z5", "DocNo": "INV-77",
+                                       "DocDt": "12/03/2025", "TotVal": 1180.0})}
+        token = f"{b64({'alg': 'RS256'})}.{b64(payload)}.sig"
+        img = np.array(qrcode.make(token, box_size=4).convert("L"))
+        data, _ = qr_fields(img)
+        self.assertEqual((data["invoice_number"], data["purchase_date"], data["total"]),
+                         ("INV-77", "2025-03-12", "1180.00"))
+
+    def test_no_code_is_empty(self):
+        from ocr_engine.structured import qr_fields
+
+        self.assertEqual(qr_fields(np.full((200, 200), 255, dtype="uint8")), ({}, {}))

@@ -66,3 +66,16 @@ class GmailImportTests(TestCase):
         # Core app remains usable without Gmail:
         response = self.client.post("/api/products/", json.dumps({"name": "Lamp"}), content_type="application/json")
         self.assertEqual(response.status_code, 201)
+
+
+class EmailTextTests(TestCase):
+    def test_html_only_email_with_jsonld_is_extracted_without_ocr(self):
+        from integrations.gmail_service import _email_text
+        from ocr_engine.extraction import extract_fields
+
+        html = ('<html><body><p>Thanks!</p><script type="application/ld+json">{"@type":"Order",'
+                '"orderNumber":"A-1","orderDate":"2025-03-12","priceCurrency":"INR","price":"250.00",'
+                '"seller":{"name":"Acme Store"}}</script></body></html>')
+        text = _email_text({"body_html": html, "body_text": ""})
+        data, _ = extract_fields(text)
+        self.assertEqual((data["order_number"], data["total"], data["purchase_date"]), ("A-1", "250.00", "2025-03-12"))

@@ -206,6 +206,7 @@ def _parse_message(raw):
     payload = raw.get("payload", {}) or {}
     headers = {h.get("name", "").lower(): h.get("value", "") for h in payload.get("headers", [])}
     body_parts = []
+    html_parts = []
     attachments = []
 
     def walk(part):
@@ -219,6 +220,8 @@ def _parse_message(raw):
             })
         elif mime == "text/plain" and body.get("data"):
             body_parts.append(_decode_b64(body["data"]).decode("utf-8", errors="replace"))
+        elif mime == "text/html" and body.get("data"):
+            html_parts.append(_decode_b64(body["data"]).decode("utf-8", errors="replace"))
         for sub in part.get("parts", []) or []:
             walk(sub)
 
@@ -229,6 +232,7 @@ def _parse_message(raw):
         "from": headers.get("from", ""),
         "snippet": raw.get("snippet", ""),
         "body_text": "\n".join(body_parts),
+        "body_html": "\n".join(html_parts),
         "attachments": attachments,
     }
 
@@ -249,6 +253,21 @@ def fetch_message(payload, message_id):
     service = _gmail_service(payload)
     raw = service.users().messages().get(userId="me", id=message_id, format="full").execute()
     return _parse_message(raw)
+
+
+def _email_text(message):
+    """Plain body, else the HTML as text; schema.org order data is prepended as
+    labelled lines so the normal extractor reads it exactly (no OCR involved)."""
+    from ocr_engine.structured import html_to_text, jsonld_fields
+
+    html = message.get("body_html", "")
+    text = message.get("body_text", "") or (html_to_text(html) if html else "") or message.get("snippet", "")
+    data, _ = jsonld_fields(html)
+    labels = {"order_number": "Order number", "purchase_date": "Order date", "currency": "Currency", "total": "Total"}
+    lines = [f"{label}: {data[key]}" for key, label in labels.items() if key in data]
+    if data.get("retailer"):
+        lines.insert(0, data["retailer"])
+    return "\n".join(lines + [text]) if lines else text
 
 
 def import_message(user, connection, message):
@@ -277,7 +296,7 @@ def import_message(user, connection, message):
             source_reference=message_id,
             evidence_type="ORDER_CONFIRMATION",
             title=title[:255],
-            raw_text=message.get("body_text", "") or message.get("snippet", ""),
+            raw_text=_email_text(message),
             processing_status=ProcessingStatus.RECEIVED,
         )
         try:
