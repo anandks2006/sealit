@@ -6,7 +6,7 @@ Run the full suite (Django test runner, in-memory test DB):
 python manage.py test
 ```
 
-## Coverage by area (146 tests at last full run)
+## Coverage by area (200 tests at last full run)
 - **accounts**: registration/login/logout/profile, duplicate email, delete-account confirmation, ZIP export contents.
 - **catalog**: idempotent category seeding, slug generation.
 - **products**: manual creation without invoice/serial, identical models as separate records, multiple identifiers + duplicate warnings, archive-preserves-history, cross-user 404s (detail/edit/photo), serial search.
@@ -29,3 +29,4 @@ python manage.py test
 - **Deployment**: Docker image built locally; container smoke-tested (migrate on boot, WhiteNoise static, gunicorn, `/health` + login 200).
 
 Recorded results live in IMPLEMENTATION_STATUS.md; no result is claimed without an observed run.
+- **Added 2026-12:** cross-user isolation sweep over every API route (`api/test_isolation.py`), export completeness, structured sources (JSON-LD, GST QR round trip, GS1/UPI/IMEI), text-angle deskew, OCRia engine selection, SMTP delivery tracking/retry, return windows, maintenance, resale pack, cost of ownership, product edit, barcode product matching, hostile-text PDFs (`passports/test_claim_kit.py`), Gmail attachments via a fake API, household access (`accounts/test_household.py`).

@@ -25,6 +25,9 @@ The login/register pages have a **Sign in with Google** button: tap → Google a
 - Disconnect: best-effort token revocation at Google + local credential deletion. Expired/unreadable credentials flip the connection to `EXPIRED` with a reconnect prompt.
 - Every connect/disconnect/import is audit-logged (without token material).
 
+## Attachments and email bodies
+Gmail normally returns attachments by id, not inline: listing downloads nothing; import downloads only allowed types under the size limit via `messages.attachments.get`. HTML-only emails are converted to text, and schema.org `Order` JSON-LD in the HTML is prepended as labelled lines (`ocr_engine.structured`), so those fields are read exactly without OCR. Failed imports are counted and shown. Verified with a fake Gmail API in tests only — never against a live Google account.
+
 ## Limitations (by design)
 - No background sync/monitoring — imports are explicit (PRD non-goals).
-- Message list shows the 20 most recent matches for the query.
+- Message list shows the 20 most recent matches for the query. A blank search uses a receipt-oriented default (`receipt OR invoice OR "order confirmation" OR "your order" OR warranty`, last year).

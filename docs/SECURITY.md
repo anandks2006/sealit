@@ -32,3 +32,9 @@ UI distinguishes missing / user-recorded / OCR-extracted / confirmed values. Sea
 
 ## Tests
 Cross-user access (products, purchases, evidence files, warranties, services, passports, shares), revoked/expired/view-limited links, spoofed uploads, and cross-user associations are covered by automated tests — see TESTING.md.
+
+## Household access
+`accounts.household.ActingAsMiddleware` lets an accepted member act as the owner for `/api/` requests (`session["acting_as"]`), so every existing owner-scoped query applies unchanged. It is an allowlist: only today/products/purchases/warranties/service/evidence/maintenance/household/session/logout are reachable and `resale-pack` is denied; profile, export, Gmail, sharing, notifications, ownership and account deletion return 403. Membership is re-checked on every request (removal is immediate). Audit events written while acting carry `acted_by` (the member's email). Invites answer identically whether or not the email has an account. Any new API area is blocked for members until added to `ALLOWED`.
+
+## Other notes
+Product text is escaped before it reaches ReportLab PDFs (claim kit, passport, snapshot). Saved manual/support links must be http(s). GST e-invoice QR signatures are not verified; QR/OCR values are candidates for review.

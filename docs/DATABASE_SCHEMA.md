@@ -26,6 +26,8 @@ SQLite for initial development; all models use portable ORM types for a future P
 | `GmailConnection` | integrations | encrypted credentials (never exposed), scopes, status, sync timestamps |
 | `EmailImport` | integrations | unique (connection, gmail_message_id) — the dedupe guarantee |
 | `Notification` | notifications | type, related object ref, `dedup_key` unique per user (idempotent reminders) |
+| `HouseholdMember` | accounts | owner → member access (INVITED/ACTIVE), unique pair, not self |
+| `MaintenanceTask` | servicing | recurring chore: interval_days, next_due, last_done; done → ServiceRecord |
 | `AuditEvent` | audit | user, action, object type/id, sanitised JSON metadata |
 
 ## Deletion semantics
@@ -33,3 +35,5 @@ SQLite for initial development; all models use portable ORM types for a future P
 - Products are **archived**, not hard-deleted (PROD-10).
 - Evidence deletion (explicit, confirmed) removes files + row + associations.
 - Account deletion removes private files first, then cascades the user (products, purchases, evidence, shares, Gmail connection, notifications) — see `accounts.views.delete_account`.
+
+Added columns: `Purchase.return_by`; `Product.manual_url`, `Product.support_url`; `Notification.emailed_at/email_attempts/email_error` (delivery tracking, retried up to 5×) and type `RETURN_WINDOW`; `ProductIdentifier` types BARCODE/QR/IMEI are filled from scans.
