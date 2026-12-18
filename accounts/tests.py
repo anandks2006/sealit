@@ -131,3 +131,41 @@ class ExportApiTests(TestCase):
             data = archive.read("data.json").decode()
             self.assertIn("Camera", data)
         self.assertTrue(product.pk)
+
+
+class ExportCompletenessTests(TestCase):
+    def test_export_includes_identifiers_events_and_reports_missing_files(self):
+        import io
+        import json
+        import zipfile
+
+        from products.models import ProductEvent, ProductIdentifier
+
+        user = User.objects.create_user(email="ada@example.com", password=PASSWORD)
+        self.client.force_login(user)
+        p = Product.objects.create(owner=user, name="Camera")
+        p.image.name = "product-images/gone.jpg"  # file never existed on disk
+        p.save()
+        ProductIdentifier.objects.create(product=p, identifier_value="SERIAL-XYZ")
+        ProductEvent.objects.create(product=p, event_date="2026-01-01", description="moved")
+        with zipfile.ZipFile(io.BytesIO(self.client.get("/api/export/").content)) as z:
+            data = json.loads(z.read("data.json"))
+            manifest = json.loads(z.read("manifest.json"))
+        self.assertIn("SERIAL-XYZ", json.dumps(data["product_identifiers"]))
+        self.assertEqual(len(data["product_events"]), 1)
+        self.assertEqual(manifest["missing_files"], ["product-images/gone.jpg"])
+
+    def test_delete_account_removes_product_image_files(self):
+        from django.core.files.base import ContentFile
+
+        user = User.objects.create_user(email="ada@example.com", password=PASSWORD)
+        self.client.force_login(user)
+        p = Product.objects.create(owner=user, name="Camera")
+        p.image.save("x.jpg", ContentFile(b"\xff\xd8\xff jpeg"), save=True)
+        path = p.image.path
+        import os
+
+        self.assertTrue(os.path.exists(path))
+        self.client.post("/api/delete-account/", {"confirmation": "DELETE"}, content_type="application/json",
+                         HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value if "csrftoken" in self.client.cookies else "")
+        self.assertFalse(os.path.exists(path))

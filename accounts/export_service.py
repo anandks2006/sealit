@@ -18,9 +18,11 @@ def build_export_zip(user):
     from catalog.models import ProductCategory
     from evidence.models import EvidenceItem
     from ownership.models import OwnershipEvent
-    from products.models import Product
+    from notifications.models import Notification
+    from products.models import Product, ProductEvent, ProductIdentifier
     from purchases.models import Purchase, PurchaseItem
     from servicing.models import ServiceRecord
+    from sharing.models import PassportShare, ShareLink
     from warranties.models import Warranty, WarrantyClaim
 
     products = Product.objects.filter(owner=user)
@@ -47,6 +49,13 @@ def build_export_zip(user):
         "evidence_extractions": _serialize(
             __import__("evidence.models", fromlist=["EvidenceExtraction"]).EvidenceExtraction.objects.filter(evidence_item__owner=user)
         ),
+        "product_identifiers": _serialize(ProductIdentifier.objects.filter(product__owner=user)),
+        "product_events": _serialize(ProductEvent.objects.filter(product__owner=user)),
+        "notifications": _serialize(Notification.objects.filter(user=user)),
+        "passport_shares": _serialize(PassportShare.objects.filter(owner=user)),
+        # token hashes and password hashes are deliberately left out
+        "share_links": json.loads(serializers.serialize(
+            "json", ShareLink.objects.filter(owner=user), fields=("product", "permissions", "document_ids", "expires_at", "max_views", "view_count", "status", "created_at", "revoked_at"))),
         "evidence_associations": _serialize(
             __import__("evidence.models", fromlist=["EvidenceAssociation"]).EvidenceAssociation.objects.filter(evidence_item__owner=user)
         ),
@@ -54,6 +63,7 @@ def build_export_zip(user):
 
     buffer = io.BytesIO()
     files_written = 0
+    missing_files = []
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("data.json", json.dumps(data, indent=2))
         for product in products:
@@ -64,7 +74,7 @@ def build_export_zip(user):
                         archive.writestr(arcname, fh.read())
                     files_written += 1
                 except Exception:
-                    pass
+                    missing_files.append(product.image.name)
         for item in evidence:
             for attachment in item.attachments.all():
                 try:
@@ -73,7 +83,7 @@ def build_export_zip(user):
                         archive.writestr(arcname, fh.read())
                     files_written += 1
                 except Exception:
-                    pass
+                    missing_files.append(attachment.file_name)
         manifest = {
             "exported_at": data["exported_at"],
             "counts": {
@@ -82,6 +92,7 @@ def build_export_zip(user):
                 "evidence_items": evidence.count(),
                 "files": files_written,
             },
+            "missing_files": missing_files,
             "notes": "Record PKs in data.json cross-reference purchases, products, evidence, warranties, services and ownership events. Files keep their evidence-item prefix.",
         }
         archive.writestr("manifest.json", json.dumps(manifest, indent=2))

@@ -1223,7 +1223,8 @@ def notifications(request):
 @api
 @require_POST
 def notification_mark_read(request, pk):
-    request.user.notifications.filter(pk=pk).update(read_at=timezone.now())
+    if not request.user.notifications.filter(pk=pk).update(read_at=timezone.now()):
+        return JsonResponse({"error": "Not found"}, status=404)
     return JsonResponse({"ok": True})
 
 
@@ -1339,6 +1340,13 @@ def delete_account(request):
     for attachment in EvidenceAttachment.objects.filter(evidence_item__owner=user):
         try:
             attachment.original_file.delete(save=False)
+        except Exception:
+            pass
+    from products.models import Product
+
+    for product in Product.objects.filter(owner=user).exclude(image=""):
+        try:
+            product.image.delete(save=False)
         except Exception:
             pass
     if user.profile_photo:
