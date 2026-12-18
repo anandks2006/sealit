@@ -99,6 +99,7 @@ def today(request):
 
     from evidence.models import EvidenceItem, ProcessingStatus
     from purchases.models import Purchase
+    from servicing.models import MaintenanceTask
 
     today = timezone.localdate()
     products = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
@@ -114,6 +115,10 @@ def today(request):
             "review": EvidenceItem.objects.filter(owner=request.user, processing_status=ProcessingStatus.NEEDS_REVIEW).count(),
         },
         "soonest": [warranty_json(w, today) for w in live_ws[:5]],
+        "maintenance": [{"id": t.pk, "title": t.title, "product": t.product.name, "product_id": t.product_id,
+                         "next_due": t.next_due, "days": (t.next_due - today).days}
+                        for t in MaintenanceTask.objects.filter(product__owner=request.user, product__current_status="ACTIVE", next_due__lte=today + timedelta(days=14))
+                        .select_related("product").order_by("next_due")[:5]],
         "returns": [{"id": p.pk, "retailer": p.retailer_name, "return_by": p.return_by, "days": (p.return_by - today).days}
                     for p in Purchase.objects.filter(owner=request.user, return_by__gte=today,
                                                      return_by__lte=today + timedelta(days=14)).order_by("return_by")[:5]],
@@ -603,6 +608,55 @@ def _parse_decimal(value):
 
 
 # ----------------------------------------------------------------- service --
+
+def _task_row(t, today):
+    return {"id": t.pk, "title": t.title, "interval_days": t.interval_days, "next_due": t.next_due,
+            "last_done": t.last_done, "days": (t.next_due - today).days}
+
+
+@api
+def maintenance(request, pk):
+    """GET list / POST create recurring maintenance tasks for one of the user's products."""
+    from datetime import timedelta
+
+    from servicing.models import MaintenanceTask
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    today = timezone.localdate()
+    if request.method == "POST":
+        d = body(request)
+        title = str(d.get("title", "")).strip()[:200]
+        try:
+            days = int(d.get("interval_days"))
+        except (TypeError, ValueError):
+            days = 0
+        if not title or not 1 <= days <= 3650:
+            return JsonResponse({"error": "Give the task a name and a repeat interval of 1–3650 days."}, status=400)
+        first = _parse_date(d.get("next_due")) or today + timedelta(days=days)
+        t = MaintenanceTask.objects.create(product=product, title=title, interval_days=days, next_due=first)
+        return JsonResponse(_task_row(t, today), status=201)
+    return JsonResponse({"results": [_task_row(t, today) for t in product.maintenance_tasks.all()]})
+
+
+@api
+@require_POST
+def maintenance_action(request, pk, action):
+    from servicing.models import MaintenanceTask
+
+    t = MaintenanceTask.objects.filter(pk=pk, product__owner=request.user).first()
+    if not t:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if action == "done":
+        t.mark_done()
+    elif action == "delete":
+        t.delete()
+        return JsonResponse({"ok": True})
+    else:
+        return JsonResponse({"error": "Unknown action."}, status=400)
+    return JsonResponse(_task_row(t, timezone.localdate()))
+
 
 @api
 def service_records(request):

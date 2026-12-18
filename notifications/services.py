@@ -137,6 +137,16 @@ def generate_reminders(user=None):
                 related=purchase, dedup_key=f"return-window:{purchase.pk}:{purchase.return_by}",
             )
             created += int(was_created)
+        from servicing.models import MaintenanceTask
+
+        for task in MaintenanceTask.objects.filter(product__owner=current_user, product__current_status="ACTIVE",
+                                                   next_due__lte=today + timedelta(days=RETURN_REMINDER_DAYS)).select_related("product"):
+            _n, was_created = notify(
+                current_user, Notification.Type.MAINTENANCE, f"{task.title}: {task.product.name}",
+                f"Due {task.next_due}. Mark it done on the product page to schedule the next one.",
+                related=task, dedup_key=f"maintenance:{task.pk}:{task.next_due}",
+            )
+            created += int(was_created)
         pending = EvidenceItem.objects.filter(owner=current_user, processing_status=ProcessingStatus.NEEDS_REVIEW)
         for item in pending:
             _n, was_created = notify(

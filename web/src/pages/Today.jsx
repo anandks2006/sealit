@@ -31,6 +31,17 @@ export default function Today({ user }) {
             </Link>
           ))}
         </Glass>
+        {data.maintenance?.length > 0 && (
+          <Glass variants={item}>
+            <h2>Maintenance due</h2>
+            {data.maintenance.map((m) => (
+              <Link key={m.id} to={`/products/${m.product_id}`} className="row simple">
+                <div><b>{m.title}</b><small>{m.product}</small></div>
+                <span className="pill">{m.days < 0 ? 'overdue' : m.days === 0 ? 'today' : `${m.days}d`}</span>
+              </Link>
+            ))}
+          </Glass>
+        )}
         {data.returns?.length > 0 && (
           <Glass variants={item}>
             <h2>Return windows closing</h2>

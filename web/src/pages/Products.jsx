@@ -61,6 +61,34 @@ function AddForm({ onDone }) {
   )
 }
 
+function Maintenance({ id }) {
+  const [rev, setRev] = useState(0)
+  const { data } = useFetch(`products/${id}/maintenance/?r=${rev}`)
+  const [f, setF] = useState({ title: '', interval_days: '' })
+  const [err, setErr] = useState('')
+  const act = (fn) => async () => { setErr(''); try { await fn(); setRev((r) => r + 1) } catch (e) { setErr(e.message) } }
+  const add = (e) => { e.preventDefault(); act(async () => { await api(`products/${id}/maintenance/`, f); setF({ title: '', interval_days: '' }) })() }
+  return (
+    <Glass variants={item} style={{ marginTop: '1rem' }}>
+      <h2>Maintenance</h2>
+      {data?.results.length === 0 && <p className="muted small">Nothing scheduled. Add a repeating chore and Sealit will remind you.</p>}
+      {data?.results.map((t) => (
+        <div key={t.id} className="row simple">
+          <div><b>{t.title}</b><small>{t.days < 0 ? `overdue by ${-t.days} days` : t.days === 0 ? 'due today' : `due in ${t.days} days`} · every {t.interval_days} days</small></div>
+          <Button onClick={act(() => api(`maintenance/${t.id}/done/`, {}))}>Done</Button>
+          <Button variant="ghost" onClick={act(() => api(`maintenance/${t.id}/delete/`, {}))} aria-label={`Remove ${t.title}`}>✕</Button>
+        </div>
+      ))}
+      <form onSubmit={add} className="two">
+        <label>Task<input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Descale" /></label>
+        <label>Repeat every (days)<input required type="number" min="1" max="3650" value={f.interval_days} onChange={(e) => setF({ ...f, interval_days: e.target.value })} placeholder="90" /></label>
+        <Button type="submit">Add task</Button>
+      </form>
+      {err && <p className="err" role="alert">{err}</p>}
+    </Glass>
+  )
+}
+
 export function ProductDetail() {
   const { id } = useParams()
   const nav = useNavigate()
@@ -92,6 +120,7 @@ export function ProductDetail() {
           <Link className="classic" to={`/products/${data.id}/passport`}>Open digital passport →</Link>
         </Glass>
       </div>
+      <Maintenance id={data.id} />
       <Glass variants={item} style={{ marginTop: '1rem' }}>
         <h2>Warranty claim kit</h2>
         <p className="muted small">One-tap packet for the provider: claim letter + invoice + warranty + service history + supporting documents.</p>

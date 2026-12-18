@@ -26,6 +26,8 @@ urlpatterns = [
     path("purchases/<int:pk>/", views.purchase_detail),
     path("warranties/", views.warranties),
     path("service/", views.service_records),
+    path("products/<int:pk>/maintenance/", views.maintenance),
+    path("maintenance/<int:pk>/<str:action>/", views.maintenance_action),
     path("ownership/", views.ownership),
     path("ownership/transfers/<int:pk>/<str:action>/", views.ownership_transfer_respond),
     # evidence
