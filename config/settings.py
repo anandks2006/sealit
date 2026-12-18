@@ -181,7 +181,7 @@ SEALIT_MALWARE_SCANNER_CMD = env("SEALIT_MALWARE_SCANNER_CMD", "")
 # When on, the web process only queues evidence; `process_evidence_queue --watch`
 # (the compose "worker" service) does the OCR so requests never block for ~20 s.
 SEALIT_OCR_ASYNC = env_bool("SEALIT_OCR_ASYNC", False)
-SEALIT_OCR_PRIMARY = env("SEALIT_OCR_ENGINE", "paddle")  # paddle | tesseract | auto
+SEALIT_OCR_PRIMARY = env("SEALIT_OCR_ENGINE", "paddle")  # paddle | tesseract | ocria-nano | auto
 SEALIT_TESSERACT_CMD = env("SEALIT_TESSERACT_CMD", "")
 
 # Gmail OAuth (PRD 4.14): unset = integration shown as "not configured", core unaffected.

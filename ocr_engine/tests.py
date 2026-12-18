@@ -224,3 +224,20 @@ class WarrantyMonthsExtractionTests(SimpleTestCase):
         self.assertEqual(w("Warranty period 3 yrs"), 36)
         self.assertIsNone(w("Thanks for shopping"))
         self.assertIsNone(w("Warranty: lifetime"))
+
+
+class OcriaEngineTests(TestCase):
+    def test_get_engine_selects_ocria(self):
+        from ocr_engine.engines import OcriaEngine, get_engine
+
+        self.assertIsInstance(get_engine("ocria-nano"), OcriaEngine)
+
+    def test_missing_cli_is_engine_unavailable(self):
+        import numpy as np
+        from unittest import mock
+
+        from ocr_engine.engines import EngineUnavailable, OcriaEngine
+
+        with mock.patch("ocr_engine.engines.shutil.which", return_value=None):
+            with self.assertRaises(EngineUnavailable):
+                OcriaEngine().run(np.zeros((8, 8), dtype="uint8"))

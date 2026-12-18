@@ -161,12 +161,48 @@ class TesseractEngine:
         return "tesseract (wrapper pytesseract)"
 
 
+class OcriaEngine:
+    """LlamaIndex OCRia-nano-1 via the LiteParse CLI (`pip install liteparse`,
+    then `lit models pull ocria-nano`). CPU-only, runs as a subprocess."""
+
+    name = "ocria-nano"
+
+    def run(self, image):
+        import subprocess
+        import tempfile
+
+        import cv2
+
+        cmd = getattr(settings, "SEALIT_LIT_CMD", "") or shutil.which("lit")
+        if not cmd:
+            raise EngineUnavailable("LiteParse (`lit`) not found. pip install liteparse && lit models pull ocria-nano.")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "in.png")
+            cv2.imwrite(path, image)
+            try:
+                out = subprocess.run(
+                    [cmd, "parse", path, "--ocr-backend", "ocria-nano", "-q"],
+                    capture_output=True, text=True, timeout=120,
+                )
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                raise EngineUnavailable(f"ocria-nano failed: {exc}") from exc
+        if out.returncode:
+            raise EngineUnavailable(f"ocria-nano failed: {out.stderr.strip()[:200]}")
+        return out.stdout
+
+    @property
+    def version(self):
+        return "ocria-nano-1 (liteparse)"
+
+
 def get_engine(name=None):
     name = (name or getattr(settings, "SEALIT_OCR_PRIMARY", "auto") or "auto").lower()
     if name == "paddle":
         return PaddleOCREngine()
     if name == "tesseract":
         return TesseractEngine()
+    if name in ("ocria", "ocria-nano"):
+        return OcriaEngine()
     # auto: Paddle first, Tesseract second — availability checked at run time.
     try:
         import paddleocr  # noqa: F401
