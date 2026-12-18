@@ -31,6 +31,17 @@ export default function Today({ user }) {
             </Link>
           ))}
         </Glass>
+        {data.returns?.length > 0 && (
+          <Glass variants={item}>
+            <h2>Return windows closing</h2>
+            {data.returns.map((r) => (
+              <Link key={r.id} to={`/purchases/${r.id}`} className="row simple">
+                <div><b>{r.retailer || 'Purchase'}</b><small>Return by {r.return_by}</small></div>
+                <span className="pill">{r.days === 0 ? 'today' : `${r.days}d left`}</span>
+              </Link>
+            ))}
+          </Glass>
+        )}
         <Glass variants={item}>
           <h2>Recently added</h2>
           {data.recent.length === 0 && <p className="muted">Nothing here yet. Add a product to begin.</p>}

@@ -146,7 +146,7 @@ export function Review() {
     if (!data) return
     const x = data.extracted || {}
     setF({ evidence_type: data.type, ...Object.fromEntries(FIELDS.map(([k]) => [k, x[k] ?? ''])), purchase_date: x.purchase_date || '',
-      warranty_months: x.warranty_months || '', create_purchase: true, new_product_name: data.suggested_product ? '' : data.first_line || '', product: data.suggested_product?.id || '', purchase: '' })
+      warranty_months: x.warranty_months || '', return_days: '', create_purchase: true, new_product_name: data.suggested_product ? '' : data.first_line || '', product: data.suggested_product?.id || '', purchase: '' })
   }, [data])
 
   if (error) return <p className="err">{error.message} <Link to="/evidence">Back</Link></p>
@@ -156,7 +156,7 @@ export function Review() {
   const waiting = ['RECEIVED', 'PROCESSING'].includes(data.status)
   const open = ['NEEDS_REVIEW', 'FAILED'].includes(data.status)
   const act = async (name, fn) => { setBusy(name); setMsg(''); setErr({}); try { await fn() } catch (x) { setMsg(x.message); setErr(x.fields || {}) } setBusy('') }
-  const accept = (e) => { e.preventDefault(); act('accept', async () => setDone(await api(`evidence/${id}/review/`, { ...f, warranty_months: f.warranty_months || null, product: f.product || null, purchase: f.purchase || null }))) }
+  const accept = (e) => { e.preventDefault(); act('accept', async () => setDone(await api(`evidence/${id}/review/`, { ...f, warranty_months: f.warranty_months || null, return_days: f.return_days || null, product: f.product || null, purchase: f.purchase || null }))) }
   const reject = () => act('reject', async () => { await api(`evidence/${id}/review/`, { action: 'reject' }); setRev((r) => r + 1) })
   const retry = () => act('retry', async () => { await api(`evidence/${id}/process/`, {}); setRev((r) => r + 1) })
   const img = data.attachments.find((a) => a.image)
@@ -198,6 +198,7 @@ export function Review() {
             <label className="check"><input type="checkbox" checked={f.create_purchase} onChange={(e) => set('create_purchase', e.target.checked)} /> Create a purchase from these details</label>
             <label>New product name<input value={f.new_product_name} onChange={(e) => set('new_product_name', e.target.value)} /></label>
             <label>Warranty length (months)<input type="number" min="1" max="120" value={f.warranty_months} onChange={(e) => set('warranty_months', e.target.value)} /></label>
+            <label>Return window (days)<input type="number" min="1" max="365" value={f.return_days} onChange={(e) => set('return_days', e.target.value)} placeholder="e.g. 30" /></label>
             <details className="more" open={!!data.suggested_product}><summary>Link to an existing product or purchase</summary>
               <div className="fields">
                 <label>Product<select value={f.product} onChange={(e) => set('product', e.target.value)}><option value="">None</option>{data.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

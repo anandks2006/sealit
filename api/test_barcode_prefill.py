@@ -35,3 +35,27 @@ class BarcodePrefillTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         product = Product.objects.get(owner=self.user, name="Mixer")
         self.assertTrue(product.identifiers.filter(identifier_type=IdentifierType.BARCODE, identifier_value="8901234567890").exists())
+
+
+class ReturnWindowApiTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("w@x.com", "pw-Aa1!xyz")
+        self.c = Client()
+        self.c.force_login(self.user)
+
+    def test_purchase_return_days_sets_deadline_and_today_lists_it(self):
+        from datetime import date, timedelta
+
+        from django.utils import timezone
+
+        bought = timezone.localdate() - timedelta(days=25)
+        r = self.c.post("/api/purchases/", {"retailer_name": "Shop", "purchase_date": bought.isoformat(), "return_days": 30},
+                        content_type="application/json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["return_by"], (bought + timedelta(days=30)).isoformat())
+        today = self.c.get("/api/today/").json()
+        self.assertEqual([x["days"] for x in today["returns"]], [5])
+
+    def test_absurd_return_days_ignored(self):
+        r = self.c.post("/api/purchases/", {"purchase_date": "2025-01-01", "return_days": 9999}, content_type="application/json")
+        self.assertIsNone(r.json()["return_by"])

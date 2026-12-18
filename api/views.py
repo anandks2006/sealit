@@ -95,7 +95,10 @@ def logout_view(request):
 @api
 @require_GET
 def today(request):
+    from datetime import timedelta
+
     from evidence.models import EvidenceItem, ProcessingStatus
+    from purchases.models import Purchase
 
     today = timezone.localdate()
     products = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
@@ -111,6 +114,9 @@ def today(request):
             "review": EvidenceItem.objects.filter(owner=request.user, processing_status=ProcessingStatus.NEEDS_REVIEW).count(),
         },
         "soonest": [warranty_json(w, today) for w in live_ws[:5]],
+        "returns": [{"id": p.pk, "retailer": p.retailer_name, "return_by": p.return_by, "days": (p.return_by - today).days}
+                    for p in Purchase.objects.filter(owner=request.user, return_by__gte=today,
+                                                     return_by__lte=today + timedelta(days=14)).order_by("return_by")[:5]],
         "recent": [product_json(p) for p in products.select_related("category").prefetch_related("warranties").order_by("-created_at")[:4]],
     })
 
@@ -369,6 +375,7 @@ def evidence_review(request, pk):
                                   "delivery_charge", "total", "serial_number")}
     reviewed["purchase_date"] = c["purchase_date"].isoformat() if c["purchase_date"] else ""
     reviewed["line_items"] = extracted.get("line_items", [])
+    reviewed["return_days"] = c.get("return_days")
     reviewed["barcode"] = extracted.get("barcode", "")
     reviewed["qr_code"] = extracted.get("qr_code", "")
     reviewed["imei"] = extracted.get("imei", "")
@@ -489,7 +496,7 @@ def evidence_file(request, pk, aid):
 
 def _purchase_row(p):
     return {"id": p.pk, "retailer": p.retailer_name, "invoice": p.invoice_number,
-            "order": p.order_number, "date": p.purchase_date, "currency": p.currency,
+            "order": p.order_number, "date": p.purchase_date, "currency": p.currency, "return_by": p.return_by,
             "total": str(p.total) if p.total is not None else None, "source": p.source_type}
 
 
@@ -514,6 +521,7 @@ def purchases(request):
                 currency=(str(d.get("currency") or "USD")[:3].upper()),
                 total=_parse_decimal(d.get("total")),
                 payment_method=str(d.get("payment_method", ""))[:120],
+                return_by=_return_by(d.get("return_by"), d.get("return_days"), _parse_date(d.get("purchase_date"))),
                 source_type=d.get("source_type") if d.get("source_type") in ("RETAIL_STORE", "MARKETPLACE", "MANUFACTURER", "SECOND_HAND", "GIFT", "OTHER") else "RETAIL_STORE",
                 notes=str(d.get("notes", "")),
             )
@@ -556,6 +564,20 @@ def purchase_detail(request, pk):
                                     "unit_price": str(i.unit_price) if i.unit_price is not None else None,
                                     "product_id": i.product_id,
                                     "product_name": i.product.name if i.product_id else None} for i in p.items.all()]})
+
+
+def _return_by(explicit, days, purchase_date):
+    """Explicit date wins; else purchase_date + a sane number of days (1..365)."""
+    from datetime import timedelta
+
+    date = _parse_date(explicit)
+    if date or not purchase_date:
+        return date
+    try:
+        days = int(days)
+    except (TypeError, ValueError):
+        return None
+    return purchase_date + timedelta(days=days) if 1 <= days <= 365 else None
 
 
 def _parse_date(value):

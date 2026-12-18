@@ -114,3 +114,22 @@ class EmailDeliveryTests(TestCase):
         User.objects.filter(pk=self.user.pk).update(email_notifications=False)
         self.reminder()
         self.assertEqual(deliver_pending_emails(), 0)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+class ReturnWindowTests(TestCase):
+    def test_reminder_only_inside_last_days_and_emailed(self):
+        from django.core import mail
+
+        from purchases.models import Purchase
+
+        user = User.objects.create_user(email="r@example.com", password="x" * 12)
+        today = timezone.localdate()
+        Purchase.objects.create(owner=user, retailer_name="Far", return_by=today + timedelta(days=20))
+        Purchase.objects.create(owner=user, retailer_name="Gone", return_by=today - timedelta(days=1))
+        Purchase.objects.create(owner=user, retailer_name="Soon", return_by=today + timedelta(days=2))
+        generate_reminders(user)
+        generate_reminders(user)  # idempotent
+        titles = list(Notification.objects.filter(user=user, notification_type="RETURN_WINDOW").values_list("title", flat=True))
+        self.assertEqual(titles, ["Return window closing: Soon"])
+        self.assertEqual(len(mail.outbox), 1)

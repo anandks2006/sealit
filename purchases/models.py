@@ -36,6 +36,8 @@ class Purchase(models.Model):
     payment_method = models.CharField(max_length=120, blank=True)
     source_type = models.CharField(max_length=32, choices=PurchaseSource.choices, default=PurchaseSource.RETAIL_STORE)
     notes = models.TextField(blank=True)
+    # Last day the retailer accepts returns (purchase_date + window); drives a reminder.
+    return_by = models.DateField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 

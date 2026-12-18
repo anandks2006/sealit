@@ -70,6 +70,7 @@ class ReviewForm(forms.Form):
         required=False, min_value=1, max_value=120, label="Warranty length (months)",
         help_text="Creates a warranty starting on the purchase date. Leave blank if there isn't one.",
     )
+    return_days = forms.IntegerField(required=False, min_value=1, max_value=365, label="Return window (days)")
     product = forms.ModelChoiceField(queryset=None, required=False, empty_label="— none —")
     purchase = forms.ModelChoiceField(queryset=None, required=False, empty_label="— none —")
     create_purchase = forms.BooleanField(required=False, label="Create a purchase from these details")

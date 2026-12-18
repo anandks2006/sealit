@@ -1,6 +1,7 @@
 """Evidence intake services: validation, duplicates, review acceptance."""
 import hashlib
 import uuid
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -189,6 +190,11 @@ def accept_review(item, user, *, reviewed, product=None, purchase=None,
             subtotal=decimal_or_none(reviewed.get("subtotal")),
             notes=f"Created from reviewed evidence #{item.pk}.",
         )
+        days = reviewed.get("return_days")
+        created_purchase.refresh_from_db()  # purchase_date may still be the raw string
+        if days and created_purchase.purchase_date:
+            created_purchase.return_by = created_purchase.purchase_date + timedelta(days=int(days))
+            created_purchase.save(update_fields=["return_by"])
         line_items = reviewed.get("line_items") or []
         if isinstance(line_items, str):
             line_items = [{"description": line_items, "quantity": 1, "unit_price": None}]

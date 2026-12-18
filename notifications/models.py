@@ -7,6 +7,7 @@ class Notification(models.Model):
         WARRANTY_EXPIRING = "WARRANTY_EXPIRING", "Warranty expiring soon"
         WARRANTY_EXPIRED = "WARRANTY_EXPIRED", "Warranty expired"
         MAINTENANCE = "MAINTENANCE", "Maintenance reminder"
+        RETURN_WINDOW = "RETURN_WINDOW", "Return window closing"
         EVIDENCE_REVIEW = "EVIDENCE_REVIEW", "Evidence awaiting review"
         CUSTOM = "CUSTOM", "Reminder"
 

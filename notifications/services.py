@@ -39,10 +39,12 @@ def notify(user, notification_type, title, message="", related=None, dedup_key="
 
 
 EMAIL_MAX_ATTEMPTS = 5
+RETURN_REMINDER_DAYS = 3
 EMAIL_TYPES = (
     Notification.Type.WARRANTY_EXPIRING,
     Notification.Type.WARRANTY_EXPIRED,
     Notification.Type.MAINTENANCE,
+    Notification.Type.RETURN_WINDOW,
     Notification.Type.CUSTOM,
 )
 
@@ -118,6 +120,23 @@ def generate_reminders(user=None):
                     dedup_key=f"warranty-expired:{warranty.pk}:{warranty.end_date}",
                 )
                 created += int(was_created)
+        from datetime import timedelta
+
+        from purchases.models import Purchase
+
+        closing = Purchase.objects.filter(owner=current_user, return_by__gte=today,
+                                          return_by__lte=today + timedelta(days=RETURN_REMINDER_DAYS))
+        for purchase in closing:
+            days = (purchase.return_by - today).days
+            _n, was_created = notify(
+                current_user, Notification.Type.RETURN_WINDOW,
+                f"Return window closing: {purchase.retailer_name or 'purchase'}",
+                f"You can return items from {purchase.retailer_name or 'this purchase'}"
+                f"{f' (invoice {purchase.invoice_number})' if purchase.invoice_number else ''} "
+                f"until {purchase.return_by} ({days} day(s) left).",
+                related=purchase, dedup_key=f"return-window:{purchase.pk}:{purchase.return_by}",
+            )
+            created += int(was_created)
         pending = EvidenceItem.objects.filter(owner=current_user, processing_status=ProcessingStatus.NEEDS_REVIEW)
         for item in pending:
             _n, was_created = notify(

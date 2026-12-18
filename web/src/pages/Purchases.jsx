@@ -40,7 +40,7 @@ export function Purchases() {
 function PurchaseForm({ onDone }) {
   const nav = useNavigate()
   const { data: productsData } = useFetch('products/')
-  const [f, setF] = useState({ retailer_name: '', invoice_number: '', order_number: '', purchase_date: '', currency: 'USD', total: '', payment_method: '' })
+  const [f, setF] = useState({ retailer_name: '', invoice_number: '', order_number: '', purchase_date: '', currency: 'USD', total: '', payment_method: '', return_days: '' })
   const [items, setItems] = useState([{ description: '', quantity: 1, unit_price: '', product_id: '' }])
   const [err, setErr] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -68,6 +68,7 @@ function PurchaseForm({ onDone }) {
           <label>Total paid<input inputMode="decimal" value={f.total} onChange={set('total')} placeholder="0.00" /></label>
           <label>Currency<input value={f.currency} maxLength={3} onChange={set('currency')} /></label>
         </div>
+        <label>Return window (days)<input type="number" min="1" max="365" value={f.return_days} onChange={set('return_days')} placeholder="e.g. 30" /></label>
         <h3>Items</h3>
         {items.map((it, i) => (
           <div key={i} className="two">
@@ -103,6 +104,7 @@ export function PurchaseDetail() {
           <dt>Order</dt><dd>{data.order || '—'}</dd>
           <dt>Date</dt><dd>{data.date || 'Not recorded'}</dd>
           <dt>Total</dt><dd>{data.total ? `${data.currency} ${data.total}` : 'Not recorded'}</dd>
+          {data.return_by && <><dt>Return by</dt><dd>{data.return_by}</dd></>}
           {data.payment_method && <><dt>Payment</dt><dd>{data.payment_method}</dd></>}
         </dl>
         {data.notes && <p className="muted">{data.notes}</p>}
