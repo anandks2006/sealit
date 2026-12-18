@@ -39,7 +39,7 @@ export default function Gmail() {
     if (!ids.length) return
     try {
       const r = await api('gmail/import/', { message_ids: ids })
-      setMsgErr(`Imported ${r.imported} message(s) into your Evidence Inbox${r.skipped ? ` · ${r.skipped} skipped (already imported)` : ''}.`)
+      setMsgErr(`Imported ${r.imported} message(s) into your Evidence Inbox${r.skipped ? ` · ${r.skipped} skipped (already imported)` : ''}${r.failed ? ` · ${r.failed} failed (try again or reconnect Gmail)` : ''}.`)
       setPicked({})
       search()
     } catch (e) { setMsgErr(e.message) }

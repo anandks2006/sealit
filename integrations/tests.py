@@ -79,3 +79,75 @@ class EmailTextTests(TestCase):
         text = _email_text({"body_html": html, "body_text": ""})
         data, _ = extract_fields(text)
         self.assertEqual((data["order_number"], data["total"], data["purchase_date"]), ("A-1", "250.00", "2025-03-12"))
+
+
+class GmailAttachmentTests(TestCase):
+    """Gmail serves attachments by id; a fake API checks they are really fetched."""
+
+    def setUp(self):
+        import base64
+
+        self.b64 = lambda b: base64.urlsafe_b64encode(b).decode()
+        self.pdf = b"%PDF-1.4 fake receipt"
+        self.user = User.objects.create_user("g@x.com", "pw-Aa1!xyz")
+        self.conn = GmailConnection.objects.create(user=self.user, email_address="g@x.com", status="CONNECTED")
+        part = lambda name, **body: {"filename": name, "mimeType": "application/octet-stream", "body": body}
+        self.raw = {"id": "m1", "snippet": "snip", "payload": {
+            "headers": [{"name": "Subject", "value": "Your invoice"}, {"name": "From", "value": "shop@x.com"}],
+            "mimeType": "multipart/mixed", "parts": [
+                {"mimeType": "text/html", "body": {"data": self.b64(b"<p>Thanks</p>")}},
+                part("invoice.pdf", attachmentId="A1", size=len(self.pdf)),
+                part("malware.exe", attachmentId="A2", size=10),
+                part("huge.pdf", attachmentId="A3", size=10**9),
+            ]}}
+        outer = self
+        self.fetched = []
+
+        class Exec:
+            def __init__(s, value): s.value = value
+            def execute(s): return s.value
+
+        class Attachments:
+            def get(s, userId, messageId, id):
+                outer.fetched.append(id)
+                return Exec({"data": outer.b64(outer.pdf)})
+
+        class Messages:
+            def list(s, **kw): outer.list_kw = kw; return Exec({"messages": [{"id": "m1"}]})
+            def get(s, **kw): return Exec(outer.raw)
+            def attachments(s): return Attachments()
+
+        class Users:
+            def messages(s): return Messages()
+
+        class Svc:
+            def users(s): return Users()
+
+        from unittest import mock
+
+        self.patches = [mock.patch("integrations.gmail_service._gmail_service", return_value=Svc()),
+                        mock.patch("integrations.gmail_service._require_configured")]
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_listing_downloads_nothing_and_uses_default_query(self):
+        from integrations.gmail_service import DEFAULT_QUERY, list_messages
+
+        msgs = list_messages({}, query="")
+        self.assertEqual(self.fetched, [])
+        self.assertEqual(self.list_kw["q"], DEFAULT_QUERY)
+        self.assertEqual([a["filename"] for a in msgs[0]["attachments"]], ["invoice.pdf", "malware.exe", "huge.pdf"])
+
+    def test_import_fetches_allowed_attachment_only_and_is_idempotent(self):
+        from integrations.gmail_service import fetch_message
+
+        message = fetch_message({}, "m1")
+        self.assertEqual(self.fetched, ["A1"])  # exe and oversize never downloaded
+        item, created = import_message(self.user, self.conn, message)
+        self.assertTrue(created)
+        self.assertEqual([a.file_name for a in item.attachments.all()], ["invoice.pdf"])
+        self.assertEqual(item.attachments.get().original_file.read(), self.pdf)
+        self.assertIn("Thanks", item.raw_text)  # HTML-only body is kept as text
+        _, created_again = import_message(self.user, self.conn, fetch_message({}, "m1"))
+        self.assertFalse(created_again)

@@ -217,6 +217,9 @@ def _parse_message(raw):
                 "filename": part["filename"],
                 "mime_type": mime,
                 "data": _decode_b64(body.get("data", "")),
+                # Real Gmail messages usually carry attachments by id, not inline.
+                "attachment_id": body.get("attachmentId", ""),
+                "size": body.get("size", 0),
             })
         elif mime == "text/plain" and body.get("data"):
             body_parts.append(_decode_b64(body["data"]).decode("utf-8", errors="replace"))
@@ -237,10 +240,15 @@ def _parse_message(raw):
     }
 
 
+# Used when the user gives no search: receipts and order mails from the last year.
+DEFAULT_QUERY = '(receipt OR invoice OR "order confirmation" OR "your order" OR warranty) newer_than:1y'
+
+
 def list_messages(payload, query="", max_results=20):
     _require_configured()
     service = _gmail_service(payload)
-    listing = service.users().messages().list(userId="me", q=query or None, maxResults=max_results).execute()
+    listing = service.users().messages().list(
+        userId="me", q=query or DEFAULT_QUERY, maxResults=max_results).execute()
     messages = []
     for stub in listing.get("messages", []):
         raw = service.users().messages().get(userId="me", id=stub["id"], format="full").execute()
@@ -252,7 +260,23 @@ def fetch_message(payload, message_id):
     _require_configured()
     service = _gmail_service(payload)
     raw = service.users().messages().get(userId="me", id=message_id, format="full").execute()
-    return _parse_message(raw)
+    message = _parse_message(raw)
+    _download_attachments(service, message_id, message)
+    return message
+
+
+def _download_attachments(service, message_id, message):
+    """Fetch attachment bytes referenced by id (only allowed types and sizes)."""
+    allowed = getattr(settings, "SEALIT_ALLOWED_EXTENSIONS", [])
+    limit = getattr(settings, "SEALIT_MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
+    for attachment in message["attachments"]:
+        if attachment["data"] or not attachment.get("attachment_id"):
+            continue
+        if Path(attachment["filename"]).suffix.lower() not in allowed or attachment.get("size", 0) > limit:
+            continue
+        got = service.users().messages().attachments().get(
+            userId="me", messageId=message_id, id=attachment["attachment_id"]).execute()
+        attachment["data"] = _decode_b64(got.get("data", ""))
 
 
 def _email_text(message):
@@ -313,6 +337,8 @@ def import_message(user, connection, message):
 
         for attachment in message.get("attachments", []) or []:
             filename = Path(attachment.get("filename") or "attachment").name
+            if not attachment.get("data"):
+                continue  # never downloaded (disallowed type / too large)
             # Extension allow-list mirrors manual upload policy.
             ext = Path(filename).suffix.lower()
             if ext not in getattr(settings, "SEALIT_ALLOWED_EXTENSIONS", []):

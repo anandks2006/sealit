@@ -1,6 +1,7 @@
 """Small JSON API for the React app. Session auth + CSRF (same origin); every
 query is scoped to request.user, same as the server-rendered views."""
 import json
+import logging
 from functools import wraps
 from pathlib import Path
 
@@ -1197,7 +1198,7 @@ def gmail_import(request):
     connection, payload, error = _gmail_payload_or_error(request)
     if error:
         return error
-    imported = skipped = 0
+    imported = skipped = failed = 0
     for message_id in body(request).get("message_ids") or []:
         try:
             message = fetch_message(payload, str(message_id))
@@ -1205,9 +1206,10 @@ def gmail_import(request):
             imported += int(created)
             skipped += int(not created)
         except Exception:
-            skipped += 1
-    log_action(request.user, "gmail.import", connection, {"imported": imported, "skipped": skipped})
-    return JsonResponse({"imported": imported, "skipped": skipped})
+            logging.getLogger(__name__).exception("Gmail import of message %s failed", message_id)
+            failed += 1
+    log_action(request.user, "gmail.import", connection, {"imported": imported, "skipped": skipped, "failed": failed})
+    return JsonResponse({"imported": imported, "skipped": skipped, "failed": failed})
 
 
 # ------------------------------------------------------------- notifications --
