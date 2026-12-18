@@ -122,7 +122,7 @@ def _text_mask(gray, width=480):
 
 
 def estimate_text_angle(gray):
-    """Degrees (-90..90] the text lines are tilted, by maximising row-profile
+    """Degrees (-45..45] the text lines are tilted, by maximising row-profile
     variance over rotations (coarse 2 deg, then 0.25 deg). 0.0 if too little text."""
     mask = _text_mask(gray)
     if cv2.countNonZero(mask) < 150:
@@ -138,11 +138,13 @@ def estimate_text_angle(gray):
         rows = cv2.warpAffine(canvas, m, (240, 240)).sum(axis=1, dtype=np.float32)
         return float(np.var(np.diff(rows)))  # sharp line/gap edges => high
 
-    coarse = max(range(-90, 90, 2), key=score)
+    # Only +-45 deg: telling a page that is 90 deg off from dense text by line
+    # structure alone is unreliable, and OCRia handles 90/180 turns itself.
+    coarse = max(range(-44, 46, 2), key=score)
     return float(max((coarse + d / 4 for d in range(-8, 9)), key=score))
 
 
-def deskew(gray, max_angle=90.0):
+def deskew(gray, max_angle=45.0):
     """Straighten text lines (any tilt up to max_angle) on a canvas big enough to keep the page."""
     angle = estimate_text_angle(gray)
     if abs(angle) > max_angle or abs(angle) < 0.5:
