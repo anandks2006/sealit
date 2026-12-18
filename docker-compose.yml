@@ -53,8 +53,8 @@ services:
 
   scheduler:
     <<: *app
-    # Daily warranty / review reminders (idempotent, safe to re-run).
-    command: sh -c "while true; do python manage.py generate_reminders; sleep 86400; done"
+    # Hourly: generate reminders (idempotent) and email due / previously failed ones.
+    command: sh -c "while true; do python manage.py generate_reminders; sleep 3600; done"
     depends_on:
       web: {condition: service_healthy}
 

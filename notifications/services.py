@@ -4,8 +4,9 @@ Run via: python manage.py generate_reminders   (schedule with cron/Task Schedule
 """
 import logging
 
+from django.conf import settings
 from django.core.mail import send_mail
-from django.db import IntegrityError
+from django.db import IntegrityError, models
 from django.utils import timezone
 
 from .models import Notification
@@ -32,21 +33,55 @@ def notify(user, notification_type, title, message="", related=None, dedup_key="
         )
     except IntegrityError:
         return None, False
-    if user.email_notifications and notification_type in (
-        Notification.Type.WARRANTY_EXPIRING,
-        Notification.Type.WARRANTY_EXPIRED,
-    ):
-        try:
-            send_mail(
-                f"[Sealit] {title}",
-                f"{message}\n\nOpen Sealit to see your warranty records.",
-                None,
-                [user.email],
-                fail_silently=False,
-            )
-        except Exception:
-            logger.exception("Reminder email failed for user %s (in-app notification kept)", user.pk)
+    if notification.due_date is None or notification.due_date <= timezone.localdate():
+        send_notification_email(notification)
     return notification, True
+
+
+EMAIL_MAX_ATTEMPTS = 5
+EMAIL_TYPES = (
+    Notification.Type.WARRANTY_EXPIRING,
+    Notification.Type.WARRANTY_EXPIRED,
+    Notification.Type.MAINTENANCE,
+    Notification.Type.CUSTOM,
+)
+
+
+def send_notification_email(notification):
+    """Email one notification and record the outcome. Never raises: a failure
+    leaves the in-app notification intact and is retried by deliver_pending_emails."""
+    user = notification.user
+    if notification.emailed_at or not user.email_notifications or notification.notification_type not in EMAIL_TYPES:
+        return False
+    base = (getattr(settings, "SEALIT_BASE_URL", "") or "").rstrip("/")
+    body = notification.message or notification.title
+    if base:
+        body += f"\n\nOpen Sealit: {base}/notifications"
+    notification.email_attempts += 1
+    try:
+        send_mail(f"[Sealit] {notification.title}", body, None, [user.email], fail_silently=False)
+    except Exception as exc:
+        logger.exception("Reminder email failed for user %s (will retry)", user.pk)
+        notification.email_error = str(exc)[:300]
+        sent = False
+    else:
+        notification.emailed_at, notification.email_error = timezone.now(), ""
+        sent = True
+    notification.save(update_fields=["emailed_at", "email_attempts", "email_error"])
+    return sent
+
+
+def deliver_pending_emails():
+    """Send emails that failed earlier or whose due date has now arrived. Returns count sent."""
+    from datetime import timedelta
+
+    today = timezone.localdate()
+    pending = Notification.objects.filter(
+        emailed_at__isnull=True, email_attempts__lt=EMAIL_MAX_ATTEMPTS,
+        notification_type__in=EMAIL_TYPES, user__is_active=True, user__email_notifications=True,
+        created_at__gte=timezone.now() - timedelta(days=60),
+    ).filter(models.Q(due_date__isnull=True) | models.Q(due_date__lte=today)).select_related("user")
+    return sum(send_notification_email(n) for n in pending)
 
 
 def generate_reminders(user=None):
@@ -94,4 +129,5 @@ def generate_reminders(user=None):
                 dedup_key=f"evidence-review:{item.pk}",
             )
             created += int(was_created)
+    deliver_pending_emails()  # retries + reminders whose due date has arrived
     return created

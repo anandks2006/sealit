@@ -24,6 +24,10 @@ class Notification(models.Model):
     # For user-created reminders (PRD 4.13): when this reminder is due.
     due_date = models.DateField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Email delivery state: retried (max EMAIL_MAX_ATTEMPTS) until emailed_at is set.
+    emailed_at = models.DateTimeField(null=True, blank=True)
+    email_attempts = models.PositiveSmallIntegerField(default=0)
+    email_error = models.CharField(max_length=300, blank=True)
 
     class Meta:
         ordering = ["-created_at"]

@@ -4,7 +4,7 @@ from notifications.services import generate_reminders
 
 
 class Command(BaseCommand):
-    help = "Generate idempotent warranty-expiry and evidence-review reminders."
+    help = "Generate idempotent warranty-expiry and evidence-review reminders, then email anything due or previously failed."
 
     def handle(self, *args, **options):
         created = generate_reminders()

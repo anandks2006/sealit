@@ -190,7 +190,15 @@ GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", "")
 # Fernet key for stored OAuth credentials. In production set SEALIT_TOKEN_KEY explicitly.
 SEALIT_TOKEN_KEY = env("SEALIT_TOKEN_KEY", "")
 
-EMAIL_BACKEND = env("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+# Reminder email: set EMAIL_HOST (+ credentials) to really deliver; unset = printed to the console.
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = int(env("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 15
+EMAIL_BACKEND = env("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.console.EmailBackend")
+SEALIT_BASE_URL = env("SEALIT_BASE_URL", "")  # e.g. https://sealit.example.com, used for links in emails
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Sealit <no-reply@sealit.local>")
 
 # Session / security hardening (PRD 7.1). Secure cookies recommended in production HTTPS.

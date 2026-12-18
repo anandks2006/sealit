@@ -69,3 +69,48 @@ class ReminderTests(TestCase):
                                 start_date=self.today, end_date=self.today + timedelta(days=3))
         generate_reminders(other)
         self.assertEqual(Notification.objects.filter(user=other).count(), 0)
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", SEALIT_BASE_URL="https://s.example")
+class EmailDeliveryTests(TestCase):
+    def setUp(self):
+        from django.core import mail
+
+        self.mail = mail
+        self.user = User.objects.create_user(email="ada@example.com", password="x" * 12)
+        self.today = timezone.localdate()
+
+    def reminder(self, **kw):
+        return Notification.objects.create(user=self.user, notification_type=Notification.Type.CUSTOM, title="Ring bell", **kw)
+
+    def test_future_reminder_is_emailed_only_once_due(self):
+        from .services import deliver_pending_emails
+
+        n = self.reminder(due_date=self.today + timedelta(days=2))
+        self.assertEqual(deliver_pending_emails(), 0)
+        Notification.objects.filter(pk=n.pk).update(due_date=self.today)
+        self.assertEqual(deliver_pending_emails(), 1)
+        self.assertEqual(deliver_pending_emails(), 0)  # not twice
+        self.assertIn("https://s.example/notifications", self.mail.outbox[0].body)
+        n.refresh_from_db()
+        self.assertIsNotNone(n.emailed_at)
+
+    def test_failed_send_is_retried_then_gives_up(self):
+        from unittest import mock
+
+        from .services import EMAIL_MAX_ATTEMPTS, deliver_pending_emails
+
+        n = self.reminder()
+        with mock.patch("notifications.services.send_mail", side_effect=OSError("smtp down")):
+            for _ in range(EMAIL_MAX_ATTEMPTS + 2):
+                deliver_pending_emails()
+        n.refresh_from_db()
+        self.assertEqual((n.emailed_at, n.email_attempts, n.email_error), (None, EMAIL_MAX_ATTEMPTS, "smtp down"))
+        self.assertEqual(deliver_pending_emails(), 0)
+
+    def test_respects_opt_out(self):
+        from .services import deliver_pending_emails
+
+        User.objects.filter(pk=self.user.pk).update(email_notifications=False)
+        self.reminder()
+        self.assertEqual(deliver_pending_emails(), 0)
