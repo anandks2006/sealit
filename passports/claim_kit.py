@@ -5,6 +5,7 @@ Design choice (2026-12-17): full packet, not letter-only — claims fail on
 missing documents more often than on missing words.
 """
 import io
+from html import escape as _esc
 
 from django.utils import timezone
 
@@ -68,7 +69,7 @@ def generate_claim_kit_pdf(product, *, warranty=None, claim=None, issue=""):
 
     def table(rows):
         data = [[Paragraph(f"<b>{k}</b>", styles["Normal"]),
-                 Paragraph(str(v) if v not in (None, "") else "Not recorded", styles["Normal"])] for k, v in rows]
+                 Paragraph(_esc(str(v)) if v not in (None, "") else "Not recorded", styles["Normal"])] for k, v in rows]
         t = Table(data, colWidths=[150, 350])
         t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, "#999999"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         return t
@@ -114,7 +115,7 @@ def generate_claim_kit_pdf(product, *, warranty=None, claim=None, issue=""):
                      "Please advise the next steps for repair or replacement under this coverage.", "",
                      "Kind regards,", f"{owner_name}"]
     for line in letter_lines:
-        story.append(Paragraph(line.replace("&", "&amp;") or "&nbsp;", styles["Normal"]))
+        story.append(Paragraph(_esc(line) or "&nbsp;", styles["Normal"]))
     story.append(Spacer(1, 12))
 
     # ---- Product & purchase -------------------------------------------
@@ -155,9 +156,9 @@ def generate_claim_kit_pdf(product, *, warranty=None, claim=None, issue=""):
                  Paragraph("<b>Details</b>", styles["Normal"])]]
         for s in ctx["services"]:
             details = " ".join(x for x in [s.provider, s.work_performed or s.problem_description] if x)
-            data.append([Paragraph(str(s.service_date), styles["Normal"]),
-                         Paragraph(s.get_service_type_display(), styles["Normal"]),
-                         Paragraph(details or "—", styles["Normal"])])
+            data.append([Paragraph(_esc(str(s.service_date)), styles["Normal"]),
+                         Paragraph(_esc(s.get_service_type_display()), styles["Normal"]),
+                         Paragraph(_esc(details) or "—", styles["Normal"])])
         t = Table(data, colWidths=[90, 130, 280])
         t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, "#999999"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         story.append(t)
@@ -167,11 +168,11 @@ def generate_claim_kit_pdf(product, *, warranty=None, claim=None, issue=""):
 
     # ---- Ownership -------------------------------------------------------
     heading("Ownership")
-    story.append(Paragraph(f"Current owner (as recorded): {ctx['current_owner']}", styles["Normal"]))
+    story.append(Paragraph(_esc(f"Current owner (as recorded): {ctx['current_owner']}"), styles["Normal"]))
     for e in ctx["ownership_events"]:
         story.append(Paragraph(
-            f"{e.event_date} · {e.get_event_type_display()} · {e.new_owner_description or '—'} "
-            f"({e.get_confirmation_status_display()})", styles["Normal"]))
+            _esc(f"{e.event_date} · {e.get_event_type_display()} · {e.new_owner_description or '—'} "
+                 f"({e.get_confirmation_status_display()})"), styles["Normal"]))
     story.append(Spacer(1, 10))
 
     # ---- Supporting documents ------------------------------------------
@@ -180,11 +181,11 @@ def generate_claim_kit_pdf(product, *, warranty=None, claim=None, issue=""):
     if ctx["evidence_links"]:
         for link in ctx["evidence_links"]:
             ev = link.evidence_item
-            story.append(Paragraph(f"{ev.get_evidence_type_display()} — {ev.title or 'Evidence'}", styles["Normal"]))
+            story.append(Paragraph(_esc(f"{ev.get_evidence_type_display()} — {ev.title or 'Evidence'}"), styles["Normal"]))
             for att in ev.attachments.all():
-                story.append(Paragraph(f"&nbsp;&nbsp;· {att.file_name}", styles["Normal"]))
+                story.append(Paragraph(f"&nbsp;&nbsp;· {_esc(att.file_name)}", styles["Normal"]))
                 if att.is_image and embedded < 3:
-                    blocks = _image_block(att.original_file.path, f"{ev.get_evidence_type_display()} — {att.file_name}")
+                    blocks = _image_block(att.original_file.path, _esc(f"{ev.get_evidence_type_display()} — {att.file_name}"))
                     if blocks:
                         story += blocks
                         embedded += 1

@@ -3,6 +3,7 @@
 Only owner-selected sections are rendered. No network, no cloud service.
 """
 import io
+from html import escape as _esc
 
 from django.utils import timezone
 
@@ -34,7 +35,7 @@ def generate_passport_pdf(product, sections, context=None, passport_url=None):
 
     def section(title, rows):
         story.append(Paragraph(title, styles["Heading2"]))
-        table_data = [[Paragraph(f"<b>{k}</b>", styles["Normal"]), Paragraph(str(v) if v not in (None, "") else "Not recorded", styles["Normal"])] for k, v in rows]
+        table_data = [[Paragraph(f"<b>{k}</b>", styles["Normal"]), Paragraph(_esc(str(v)) if v not in (None, "") else "Not recorded", styles["Normal"])] for k, v in rows]
         table = Table(table_data, colWidths=[160, 340])
         table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.4, "#999999"), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
         story.append(table)

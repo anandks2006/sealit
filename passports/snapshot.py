@@ -7,6 +7,7 @@ Value basis per product (first match wins):
 """
 import csv
 import io
+from html import escape as _esc
 from decimal import Decimal
 
 from django.utils import timezone
@@ -98,7 +99,7 @@ def generate_insurance_pdf(user):
     doc = SimpleDocTemplate(buffer, pagesize=A4, title="Sealit insurance inventory snapshot")
     story = [
         Paragraph("Insurance Inventory Snapshot", styles["Title"]),
-        Paragraph(f"Generated {timezone.localdate().isoformat()} for {user.display_name or user.email} ({user.email}), "
+        Paragraph(f"Generated {timezone.localdate().isoformat()} for {_esc(user.display_name or user.email)} ({_esc(user.email)}), "
                   f"{len(rows)} item(s), {sum(1 for r in rows if r['value'] is not None)} with documented purchase value. "
                   f"Documented total: {total}.", styles["Normal"]),
         Spacer(1, 8),
@@ -115,11 +116,11 @@ def generate_insurance_pdf(user):
         value = f"{r['currency']} {r['value']}" if r["value"] is not None else "Not documented"
         data.append([
             thumb,
-            Paragraph(f"<b>{r['name']}</b>", styles["Normal"]),
-            Paragraph(r["category"], styles["Normal"]),
-            Paragraph(r["identifiers"], styles["Normal"]),
-            Paragraph(purchased, styles["Normal"]),
-            Paragraph(value, styles["Normal"]),
+            Paragraph(f"<b>{_esc(r['name'])}</b>", styles["Normal"]),
+            Paragraph(_esc(r["category"]), styles["Normal"]),
+            Paragraph(_esc(r["identifiers"]), styles["Normal"]),
+            Paragraph(_esc(purchased), styles["Normal"]),
+            Paragraph(_esc(value), styles["Normal"]),
         ])
     table = Table(data, colWidths=[78, 150, 90, 110, 110, 110], repeatRows=1)
     table.setStyle(TableStyle([
