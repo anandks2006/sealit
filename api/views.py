@@ -984,6 +984,30 @@ def sharing_create_link(request):
     return JsonResponse({**_share_link_row(link), "url": request.build_absolute_uri(f"/s/{raw_token}/")}, status=201)
 
 
+RESALE_SECTIONS = ["identity", "image", "warranty", "service", "ownership"]  # no price, invoice or serials
+
+
+@api
+@require_POST
+def resale_pack(request, pk):
+    """Create a 30-day passport link (no financial details) and a ready listing text."""
+    from datetime import timedelta
+
+    from audit.services import log_action
+    from passports.resale import listing_text
+    from sharing.models import ShareLink
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    link, raw = ShareLink.create_for(product=product, owner=request.user, permissions=RESALE_SECTIONS,
+                                     expires_at=timezone.now() + timedelta(days=30))
+    url = request.build_absolute_uri(f"/s/{raw}/")
+    log_action(request.user, "sharing.resale_pack", link, {"product_id": product.pk})
+    return JsonResponse({"url": url, "link_id": link.pk, "shared": RESALE_SECTIONS,
+                         "listing_text": listing_text(product, url, timezone.localdate())}, status=201)
+
+
 @api
 @require_POST
 def sharing_create_share(request):

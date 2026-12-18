@@ -89,6 +89,28 @@ function Maintenance({ id }) {
   )
 }
 
+function ResalePack({ id }) {
+  const [pack, setPack] = useState(null)
+  const [err, setErr] = useState('')
+  const [copied, setCopied] = useState(false)
+  const make = async () => { setErr(''); try { setPack(await api(`products/${id}/resale-pack/`, {})) } catch (e) { setErr(e.message) } }
+  const copy = async () => { await navigator.clipboard?.writeText(pack.listing_text); setCopied(true) }
+  return (
+    <Glass variants={item} style={{ marginTop: '1rem' }}>
+      <h2>Selling this?</h2>
+      <p className="muted small">Creates a 30-day link to this product&apos;s passport (identity, photo, warranty, service and ownership history) and a ready listing text. Price, invoices and serial numbers are not shared.</p>
+      {!pack && <Button onClick={make}>Create resale pack</Button>}
+      {pack && (
+        <>
+          <label>Listing text<textarea readOnly rows={8} value={pack.listing_text} /></label>
+          <div className="row-actions"><Button onClick={copy}>{copied ? 'Copied' : 'Copy text'}</Button><Link to="/ownership"><Button variant="ghost">Start ownership transfer</Button></Link></div>
+        </>
+      )}
+      {err && <p className="err" role="alert">{err}</p>}
+    </Glass>
+  )
+}
+
 export function ProductDetail() {
   const { id } = useParams()
   const nav = useNavigate()
@@ -121,6 +143,7 @@ export function ProductDetail() {
         </Glass>
       </div>
       <Maintenance id={data.id} />
+      <ResalePack id={data.id} />
       <Glass variants={item} style={{ marginTop: '1rem' }}>
         <h2>Warranty claim kit</h2>
         <p className="muted small">One-tap packet for the provider: claim letter + invoice + warranty + service history + supporting documents.</p>
