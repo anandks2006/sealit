@@ -290,6 +290,7 @@ def evidence_detail(request, pk):
         "attachments": [{"id": a.pk, "name": a.file_name, "image": a.is_image,
                          "url": f"/api/evidence/{e.pk}/files/{a.pk}/"} for a in e.attachments.all()],
         "extracted": data, "confidence": (x.confidence_data if x else {}) or {},
+        "suggested_product": _suggest_product(request.user, data),
         "raw_text": (x.raw_ocr_text if x else e.raw_text) or "",
         "error": (x.error_message if x else "") or "",
         "first_line": str(lines[0].get("description", ""))[:200] if lines and isinstance(lines[0], dict) else "",
@@ -297,6 +298,19 @@ def evidence_detail(request, pk):
         "products": [{"id": p.pk, "name": p.name} for p in request.user.products.all()[:200]],
         "purchases": [{"id": p.pk, "name": f"{p.retailer_name or 'Purchase'} · {p.purchase_date or 'no date'}"} for p in request.user.purchases.all()[:200]],
     })
+
+
+def _suggest_product(user, data):
+    """The user's own product whose identifier equals a scanned barcode/serial."""
+    from products.models import ProductIdentifier
+
+    for key in ("barcode", "serial_number"):
+        value = str(data.get(key) or "").strip()
+        ident = value and ProductIdentifier.objects.filter(
+            product__owner=user, identifier_value__iexact=value).select_related("product").first()
+        if ident:
+            return {"id": ident.product_id, "name": ident.product.name, "matched_by": key}
+    return None
 
 
 @api
@@ -354,6 +368,7 @@ def evidence_review(request, pk):
                                   "delivery_charge", "total", "serial_number")}
     reviewed["purchase_date"] = c["purchase_date"].isoformat() if c["purchase_date"] else ""
     reviewed["line_items"] = extracted.get("line_items", [])
+    reviewed["barcode"] = extracted.get("barcode", "")
     e.evidence_type = c["evidence_type"]
     e.save(update_fields=["evidence_type", "updated_at"])
     if e.processing_status == ProcessingStatus.FAILED:

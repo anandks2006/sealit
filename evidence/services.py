@@ -229,26 +229,22 @@ def accept_review(item, user, *, reviewed, product=None, purchase=None,
             defaults={"association_type": AssociationType.INVOICE_FOR, "created_by": user},
         )
 
-    # If the reviewed evidence carries a serial number and we have a product,
-    # register it as that product's SERIAL identifier (warning if another of
-    # the user's products already has it — mirrors the manual-add behaviour).
+    # Register scanned identifiers on the product (serial from the review form,
+    # barcode from the QR/barcode reader); warn if another product already has one.
     serial_duplicate = False
-    serial_value = (reviewed.get("serial_number") or "").strip()
-    if product is not None and serial_value:
+    if product is not None:
         from products.models import IdentifierType, ProductIdentifier
         from products.services import duplicate_identifier_warning
 
-        serial_duplicate = duplicate_identifier_warning(
-            user, IdentifierType.SERIAL, serial_value, exclude_product=product
-        )
-        exists = ProductIdentifier.objects.filter(
-            product=product, identifier_type=IdentifierType.SERIAL,
-            identifier_value__iexact=serial_value,
-        ).exists()
-        if not exists:
-            ProductIdentifier.objects.create(
-                product=product, identifier_type=IdentifierType.SERIAL,
-                identifier_value=serial_value[:255],
+        for kind, key in ((IdentifierType.SERIAL, "serial_number"), (IdentifierType.BARCODE, "barcode")):
+            value = (reviewed.get(key) or "").strip()
+            if not value:
+                continue
+            if duplicate_identifier_warning(user, kind, value, exclude_product=product) and kind == IdentifierType.SERIAL:
+                serial_duplicate = True
+            ProductIdentifier.objects.get_or_create(
+                product=product, identifier_type=kind, identifier_value__iexact=value,
+                defaults={"identifier_value": value[:255]},
             )
 
     created_warranty = None
