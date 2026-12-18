@@ -14,6 +14,9 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from decimal import Decimal
+
+from products.cost import ownership_cost
 from products.models import Product, ProductStatus
 from warranties.models import Warranty, WarrantyStatus
 
@@ -222,6 +225,7 @@ def product_detail(request, pk):
     out.update({
         "acquired": p.acquisition_date, "description": p.description,
         "manual_url": p.manual_url, "support_url": p.support_url,
+        "cost": {k: (str(v) if isinstance(v, Decimal) else v) for k, v in ownership_cost(p, today).items()},
         "identifiers": [{"type": i.get_identifier_type_display(), "value": i.identifier_value} for i in p.identifiers.all()],
         "warranties": [warranty_json(w, today) for w in p.warranties.all() if not w.cancelled],
         "missing": p.missing_information(),

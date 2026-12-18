@@ -168,6 +168,17 @@ export function ProductDetail() {
           <EditDetails data={data} onSaved={() => setRev((r) => r + 1)} />
         </Glass>
       </div>
+      {data.cost?.total && (
+        <Glass variants={item} style={{ marginTop: '1rem' }}>
+          <h2>Cost of ownership</h2>
+          {data.cost.price && <div className="kv"><span>Price paid</span><b>{data.cost.currency} {data.cost.price}</b></div>}
+          <div className="kv"><span>Paid repairs</span><b>{data.cost.currency} {data.cost.service_costs}</b></div>
+          <div className="kv"><span>Total</span><b>{data.cost.currency} {data.cost.total}</b></div>
+          {data.cost.per_year && <div className="kv"><span>Per year over {data.cost.years} yrs</span><b>{data.cost.currency} {data.cost.per_year}</b></div>}
+          {data.cost.advice && <p className="hint">△ {data.cost.advice}</p>}
+          {data.cost.other_currency_entries > 0 && <p className="muted small">{data.cost.other_currency_entries} repair cost(s) in another currency are not included.</p>}
+        </Glass>
+      )}
       <Maintenance id={data.id} />
       <ResalePack id={data.id} />
       <Glass variants={item} style={{ marginTop: '1rem' }}>
