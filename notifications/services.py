@@ -45,6 +45,7 @@ EMAIL_TYPES = (
     Notification.Type.WARRANTY_EXPIRED,
     Notification.Type.MAINTENANCE,
     Notification.Type.RETURN_WINDOW,
+    Notification.Type.CLAIM_FOLLOWUP,
     Notification.Type.CUSTOM,
 )
 
@@ -145,6 +146,18 @@ def generate_reminders(user=None):
                 current_user, Notification.Type.MAINTENANCE, f"{task.title}: {task.product.name}",
                 f"Due {task.next_due}. Mark it done on the product page to schedule the next one.",
                 related=task, dedup_key=f"maintenance:{task.pk}:{task.next_due}",
+            )
+            created += int(was_created)
+        from warranties.models import WarrantyClaim
+
+        for claim in WarrantyClaim.objects.filter(
+                product__owner=current_user, status__in=("SUBMITTED", "IN_PROGRESS"), follow_up_on__lte=today).select_related("product"):
+            _n, was_created = notify(
+                current_user, Notification.Type.CLAIM_FOLLOWUP,
+                f"Follow up on your claim: {claim.product.name}",
+                f"Claim {claim.claim_reference or '#' + str(claim.pk)} has been open since {claim.submitted_at:%Y-%m-%d}. "
+                "Contact the provider and log what they said on the claim page.",
+                related=claim, dedup_key=f"claim-followup:{claim.pk}:{claim.follow_up_on}",
             )
             created += int(was_created)
         pending = EvidenceItem.objects.filter(owner=current_user, processing_status=ProcessingStatus.NEEDS_REVIEW)

@@ -16,6 +16,7 @@ import Sharing from './pages/Sharing.jsx'
 import Gmail from './pages/Gmail.jsx'
 import Notifications from './pages/Notifications.jsx'
 import Settings from './pages/Settings.jsx'
+import { ClaimPage } from './pages/Claims.jsx'
 
 const NAV = [['/', 'Today', 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
   ['/products', 'Products', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'],
@@ -92,6 +93,7 @@ export default function App() {
                 <Route path="/products/:id" element={<ProductDetail />} />
                 <Route path="/products/:id/passport" element={<PassportPage />} />
                 <Route path="/warranties" element={<Warranties />} />
+                <Route path="/claims/:id" element={<ClaimPage />} />
                 <Route path="/evidence" element={<Evidence />} />
                 <Route path="/evidence/new" element={<Scan />} />
                 <Route path="/evidence/:id" element={<Review />} />

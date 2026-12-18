@@ -7,6 +7,7 @@ Last updated: 2026-12-18 · PRD v1.0 · Phases 0–9 implemented in this reposit
 - OCR: OCRia-nano-1 engine (warm in-process), fast pass + retry, text-angle deskew, decimal/tax/total repairs; structured sources (GST/UPI/GS1/product QR, barcodes, email JSON-LD, HTML-only emails). See `docs/OCR_PIPELINE.md` for measured numbers (synthetic only).
 - Reminders actually delivered (SMTP settings, delivery tracking + retry, due-date emails, hourly scheduler, `send_test_email`), return-window tracking, recurring maintenance.
 - Resale pack, product editing with manual/support links, cost of ownership, barcode/QR/IMEI product matching, household access.
+- Warranty claim tracker (timeline, status steps, follow-up reminders) and manual warranty creation in the SPA.
 - Bug fixes: PDFs crashed on markup-like text; Gmail import dropped real PDF attachments (served by id).
 - **Not verified:** Docker build, Gmail against a real account, OCR on real phone photos, any real-device/PWA behaviour.
 

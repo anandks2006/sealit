@@ -132,11 +132,17 @@ class WarrantyClaim(models.Model):
     description = models.TextField(blank=True)
     status = models.CharField(max_length=32, choices=Status.choices, default=Status.SUBMITTED)
     resolution = models.TextField(blank=True)
+    # Next day to chase the provider; drives a reminder while the claim is open.
+    follow_up_on = models.DateField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["-submitted_at"]
+
+    @property
+    def is_open(self):
+        return self.status in (self.Status.SUBMITTED, self.Status.IN_PROGRESS)
 
     def __str__(self):
         return f"Claim {self.claim_reference or self.pk}"
@@ -150,3 +156,15 @@ class WarrantyClaim(models.Model):
         if self.warranty_id and not self.product_id:
             self.product_id = self.warranty.product_id
         super().save(*args, **kwargs)
+
+
+class ClaimUpdate(models.Model):
+    """One step in a claim's timeline: a status change and/or a note."""
+
+    claim = models.ForeignKey(WarrantyClaim, on_delete=models.CASCADE, related_name="updates")
+    status = models.CharField(max_length=32, choices=WarrantyClaim.Status.choices, blank=True)
+    note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]

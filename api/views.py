@@ -105,6 +105,7 @@ def today(request):
     from evidence.models import EvidenceItem, ProcessingStatus
     from purchases.models import Purchase
     from servicing.models import MaintenanceTask
+    from warranties.models import WarrantyClaim
 
     today = timezone.localdate()
     products = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
@@ -120,6 +121,10 @@ def today(request):
             "review": EvidenceItem.objects.filter(owner=request.user, processing_status=ProcessingStatus.NEEDS_REVIEW).count(),
         },
         "soonest": [warranty_json(w, today) for w in live_ws[:5]],
+        "claims": [{"id": c.pk, "product": c.product.name, "status": c.get_status_display(), "follow_up_on": c.follow_up_on,
+                    "days_open": (today - c.submitted_at.date()).days}
+                   for c in WarrantyClaim.objects.filter(product__owner=request.user, status__in=("SUBMITTED", "IN_PROGRESS"))
+                   .select_related("product").order_by("submitted_at")[:5]],
         "maintenance": [{"id": t.pk, "title": t.title, "product": t.product.name, "product_id": t.product_id,
                          "next_due": t.next_due, "days": (t.next_due - today).days}
                         for t in MaintenanceTask.objects.filter(product__owner=request.user, product__current_status="ACTIVE", next_due__lte=today + timedelta(days=14))
@@ -242,11 +247,114 @@ def product_detail(request, pk):
 
 
 @api
-@require_GET
 def warranties(request):
+    from django.core.exceptions import ValidationError
+
+    from warranties.models import CoverageType
+
     today = timezone.localdate()
+    if request.method == "POST":
+        d = body(request)
+        product = Product.objects.filter(pk=d.get("product_id"), owner=request.user).first()
+        if not product:
+            return JsonResponse({"error": "Choose one of your products."}, status=400)
+        coverage = d.get("coverage_type")
+        w = Warranty(product=product, provider=str(d.get("provider", ""))[:200],
+                     coverage_type=coverage if coverage in CoverageType.values else CoverageType.MANUFACTURER,
+                     reference_number=str(d.get("reference_number", ""))[:120],
+                     start_date=_parse_date(d.get("start_date")), end_date=_parse_date(d.get("end_date")),
+                     claim_contact=str(d.get("claim_contact", ""))[:255])
+        try:
+            w.full_clean()
+        except ValidationError as exc:
+            return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
+        w.save()
+        return JsonResponse(warranty_json(w, today), status=201)
     ws = Warranty.objects.filter(product__owner=request.user).select_related("product").prefetch_related("claims")
     return JsonResponse({"results": [warranty_json(w, today) for w in ws]})
+
+
+def _claim_row(c, today):
+    return {"id": c.pk, "product_id": c.product_id, "product": c.product.name, "warranty_id": c.warranty_id,
+            "provider": c.warranty.provider, "claim_contact": c.warranty.claim_contact,
+            "reference": c.claim_reference, "status": c.status, "status_label": c.get_status_display(),
+            "open": c.is_open, "submitted_at": c.submitted_at, "days_open": (today - c.submitted_at.date()).days,
+            "follow_up_on": c.follow_up_on, "description": c.description, "resolution": c.resolution}
+
+
+def _claim_for(request, pk):
+    from warranties.models import WarrantyClaim
+
+    return WarrantyClaim.objects.filter(pk=pk, product__owner=request.user).select_related("product", "warranty").first()
+
+
+@api
+def claims(request):
+    """GET the user's claims (open first) / POST start a claim on one of their warranties."""
+    from datetime import timedelta
+
+    from warranties.models import ClaimUpdate, Warranty, WarrantyClaim
+
+    today = timezone.localdate()
+    if request.method == "POST":
+        d = body(request)
+        warranty = Warranty.objects.filter(pk=d.get("warranty_id"), product__owner=request.user).select_related("product").first()
+        if not warranty:
+            return JsonResponse({"error": "Choose one of your warranties."}, status=400)
+        claim = WarrantyClaim.objects.create(
+            warranty=warranty, product=warranty.product, claim_reference=str(d.get("claim_reference", ""))[:120],
+            description=str(d.get("description", ""))[:2000], follow_up_on=today + timedelta(days=7))
+        ClaimUpdate.objects.create(claim=claim, status=claim.status, note="Claim started.")
+        return JsonResponse(_claim_row(claim, today), status=201)
+    rows = [_claim_row(c, today) for c in WarrantyClaim.objects.filter(product__owner=request.user).select_related("product", "warranty")]
+    rows.sort(key=lambda r: (not r["open"], -r["id"]))
+    return JsonResponse({"results": rows})
+
+
+@api
+@require_GET
+def claim_detail(request, pk):
+    c = _claim_for(request, pk)
+    if not c:
+        return JsonResponse({"error": "Not found"}, status=404)
+    return JsonResponse({**_claim_row(c, timezone.localdate()),
+                         "updates": [{"id": u.pk, "status": u.status, "status_label": u.get_status_display() if u.status else "",
+                                      "note": u.note, "at": u.created_at} for u in c.updates.all()]})
+
+
+@api
+@require_POST
+def claim_update(request, pk):
+    """Log what happened: optional status change, note, resolution, next follow-up date."""
+    from datetime import timedelta
+
+    from warranties.models import ClaimUpdate, WarrantyClaim
+
+    c = _claim_for(request, pk)
+    if not c:
+        return JsonResponse({"error": "Not found"}, status=404)
+    d = body(request)
+    status = d.get("status") or ""
+    if status and status not in WarrantyClaim.Status.values:
+        return JsonResponse({"error": "Unknown status."}, status=400)
+    note = str(d.get("note", "")).strip()[:2000]
+    if not status and not note:
+        return JsonResponse({"error": "Add a note or change the status."}, status=400)
+    today = timezone.localdate()
+    if status:
+        c.status = status
+    if "resolution" in d:
+        c.resolution = str(d["resolution"])[:2000]
+    if c.is_open:
+        c.follow_up_on = _parse_date(d.get("follow_up_on")) or today + timedelta(days=7)
+    else:
+        c.follow_up_on = None  # nothing left to chase
+    c.save()
+    ClaimUpdate.objects.create(claim=c, status=status, note=note)
+    from audit.services import log_action
+
+    log_action(request.user, "claim.update", c, {"status": c.status})
+    return JsonResponse(_claim_row(c, today))
 
 
 def spa(request, path=""):

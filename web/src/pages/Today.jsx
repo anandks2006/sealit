@@ -31,6 +31,16 @@ export default function Today({ user }) {
             </Link>
           ))}
         </Glass>
+        {data.claims?.length > 0 && (
+          <Glass variants={item}>
+            <h2>Open claims</h2>
+            {data.claims.map((c) => (
+              <Link key={c.id} to={`/claims/${c.id}`} className="row simple">
+                <div><b>{c.product}</b><small>{c.status} · open {c.days_open} days{c.follow_up_on ? ` · chase ${c.follow_up_on}` : ''}</small></div>
+              </Link>
+            ))}
+          </Glass>
+        )}
         {data.maintenance?.length > 0 && (
           <Glass variants={item}>
             <h2>Maintenance due</h2>
