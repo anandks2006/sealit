@@ -61,6 +61,27 @@ function AddForm({ onDone }) {
   )
 }
 
+function EditDetails({ data, onSaved }) {
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState(null)
+  const [err, setErr] = useState('')
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const start = () => { setF({ name: data.name, brand: data.brand || '', model: data.model || '', manual_url: data.manual_url || '', support_url: data.support_url || '' }); setOpen(true) }
+  const save = async (e) => { e.preventDefault(); setErr(''); try { await api(`products/${data.id}/`, f); setOpen(false); onSaved() } catch (x) { setErr(x.message) } }
+  if (!open) return <Button variant="ghost" onClick={start}>Edit details and links</Button>
+  return (
+    <form onSubmit={save}>
+      <label>Name<input required value={f.name} onChange={set('name')} /></label>
+      <label>Brand<input value={f.brand} onChange={set('brand')} /></label>
+      <label>Model<input value={f.model} onChange={set('model')} /></label>
+      <label>Manual link<input type="url" value={f.manual_url} onChange={set('manual_url')} placeholder="https://…" /></label>
+      <label>Support link<input type="url" value={f.support_url} onChange={set('support_url')} placeholder="https://…" /></label>
+      {err && <p className="err" role="alert">{err}</p>}
+      <div className="row-actions"><Button type="submit">Save</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
+    </form>
+  )
+}
+
 function Maintenance({ id }) {
   const [rev, setRev] = useState(0)
   const { data } = useFetch(`products/${id}/maintenance/?r=${rev}`)
@@ -114,7 +135,8 @@ function ResalePack({ id }) {
 export function ProductDetail() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { data, error } = useFetch(`products/${id}/`)
+  const [rev, setRev] = useState(0)
+  const { data, error } = useFetch(`products/${id}/?r=${rev}`)
   const [kitWarranty, setKitWarranty] = useState('')
   const [kitIssue, setKitIssue] = useState('')
   if (error) return <p className="err">{error.message} <Link to="/products">Back</Link></p>
@@ -139,7 +161,11 @@ export function ProductDetail() {
           {data.identifiers.map((i) => <div key={i.value} className="kv"><span>{i.type}</span><b>{i.value}</b></div>)}
           {data.acquired && <div className="kv"><span>Acquired</span><b>{data.acquired}</b></div>}
           {data.missing.map((m) => <p key={m} className="hint">△ {m}</p>)}
+          {data.manual_url && <a className="classic" href={data.manual_url} target="_blank" rel="noopener noreferrer">Manual →</a>}
+          {data.support_url && <a className="classic" href={data.support_url} target="_blank" rel="noopener noreferrer">Support →</a>}
+          {!data.manual_url && <a className="classic" href={`https://www.google.com/search?q=${encodeURIComponent(`${data.brand || ''} ${data.model || data.name} manual pdf`.trim())}`} target="_blank" rel="noopener noreferrer">Find the manual online →</a>}
           <Link className="classic" to={`/products/${data.id}/passport`}>Open digital passport →</Link>
+          <EditDetails data={data} onSaved={() => setRev((r) => r + 1)} />
         </Glass>
       </div>
       <Maintenance id={data.id} />

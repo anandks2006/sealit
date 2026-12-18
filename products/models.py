@@ -40,6 +40,8 @@ class Product(models.Model):
     model = models.CharField(max_length=120, blank=True)
     manufacturer = models.CharField(max_length=120, blank=True)
     model_number = models.CharField(max_length=120, blank=True)
+    manual_url = models.URLField(max_length=500, blank=True)
+    support_url = models.URLField(max_length=500, blank=True)
     description = models.TextField(blank=True)
     image = models.FileField(
         upload_to=product_image_upload_to, storage=private_storage, blank=True

@@ -184,17 +184,44 @@ def product_archive(request, pk, action="archive"):
     return JsonResponse({"ok": True, "status": p.current_status})
 
 
+def _http_url(value):
+    """Only http(s) links are stored, so a saved URL can never be a javascript: link."""
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    if len(value) > 500 or not value.lower().startswith(("http://", "https://")) or " " in value:
+        raise ValueError("Links must start with http:// or https://")
+    return value
+
+
 @api
-@require_GET
 def product_detail(request, pk):
     try:
         p = Product.objects.select_related("category").prefetch_related("warranties", "identifiers").get(pk=pk, owner=request.user)
     except Product.DoesNotExist:
         return JsonResponse({"error": "Not found"}, status=404)
+    if request.method in ("PATCH", "POST"):  # POST too: the SPA's api() helper only does GET/POST
+        d = body(request)
+        try:
+            for field, limit in (("name", 200), ("brand", 120), ("model", 120)):
+                if field in d:
+                    value = str(d[field]).strip()[:limit]
+                    if field == "name" and not value:
+                        return JsonResponse({"error": "Name is required."}, status=400)
+                    setattr(p, field, value)
+            for field in ("manual_url", "support_url"):
+                if field in d:
+                    setattr(p, field, _http_url(d[field]))
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
+        p.save()
+    elif request.method != "GET":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
     today = timezone.localdate()
     out = product_json(p)
     out.update({
         "acquired": p.acquisition_date, "description": p.description,
+        "manual_url": p.manual_url, "support_url": p.support_url,
         "identifiers": [{"type": i.get_identifier_type_display(), "value": i.identifier_value} for i in p.identifiers.all()],
         "warranties": [warranty_json(w, today) for w in p.warranties.all() if not w.cancelled],
         "missing": p.missing_information(),

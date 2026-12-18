@@ -59,3 +59,33 @@ class ReturnWindowApiTests(TestCase):
     def test_absurd_return_days_ignored(self):
         r = self.c.post("/api/purchases/", {"purchase_date": "2025-01-01", "return_days": 9999}, content_type="application/json")
         self.assertIsNone(r.json()["return_by"])
+
+
+class ProductEditTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("e@x.com", "pw-Aa1!xyz")
+        self.p = Product.objects.create(owner=self.user, name="Old")
+        self.c = Client()
+        self.c.force_login(self.user)
+
+    def patch(self, data, client=None):
+        return (client or self.c).patch(f"/api/products/{self.p.pk}/", data, content_type="application/json")
+
+    def test_edit_fields_and_links(self):
+        r = self.patch({"name": " New ", "brand": "B", "manual_url": "https://m.example/x.pdf", "support_url": "http://s.example"})
+        self.assertEqual(r.status_code, 200)
+        self.p.refresh_from_db()
+        self.assertEqual((self.p.name, self.p.brand, self.p.manual_url), ("New", "B", "https://m.example/x.pdf"))
+        self.assertEqual(r.json()["support_url"], "http://s.example")
+
+    def test_rejects_non_http_links_and_empty_name(self):
+        for bad in ("javascript:alert(1)", "ftp://x", "https://a b"):
+            self.assertEqual(self.patch({"manual_url": bad}).status_code, 400, bad)
+        self.assertEqual(self.patch({"name": "  "}).status_code, 400)
+        self.p.refresh_from_db()
+        self.assertEqual((self.p.name, self.p.manual_url), ("Old", ""))
+
+    def test_other_user_cannot_edit(self):
+        other = Client()
+        other.force_login(User.objects.create_user("x@x.com", "pw-Aa1!xyz"))
+        self.assertEqual(self.patch({"name": "Hacked"}, other).status_code, 404)
