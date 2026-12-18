@@ -3,6 +3,42 @@ import { Link } from 'react-router-dom'
 import { api } from '../api.js'
 import { Button, Glass, useFetch } from '../ui.jsx'
 
+function Household() {
+  const [rev, setRev] = useState(0)
+  const { data } = useFetch(`household/?r=${rev}`)
+  const [email, setEmail] = useState('')
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const run = async (fn, after) => { setErr(''); setMsg(''); try { const r = await fn(); if (r?.message) setMsg(r.message); setRev((x) => x + 1); after?.() } catch (e) { setErr(e.message) } }
+  if (!data) return null
+  return (
+    <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <h3>Household</h3>
+      <p className="muted small">Let someone you trust view this registry and add products, receipts and service records. They can&apos;t see your account, export, Gmail or notifications, or share or transfer anything. Every action they take is recorded in the audit log under their name.</p>
+      <form onSubmit={(e) => { e.preventDefault(); run(() => api('household/invite/', { email }), () => setEmail('')) }}>
+        <label>Invite by email (they need a Sealit account)<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <Button type="submit">Send invite</Button>
+      </form>
+      {data.members.map((m) => (
+        <div key={m.id} className="row simple"><div><b>{m.email}</b><small>{m.status === 'ACTIVE' ? 'Has access' : 'Invite pending'}</small></div>
+          <Button variant="ghost" onClick={() => run(() => api(`household/remove/${m.id}/`, {}))}>Remove</Button></div>
+      ))}
+      {data.invites.map((i) => (
+        <div key={i.id} className="row simple"><div><b>{i.owner} invited you</b><small>{i.owner_email}</small></div>
+          <Button onClick={() => run(() => api(`household/accept/${i.id}/`, {}))}>Accept</Button>
+          <Button variant="ghost" onClick={() => run(() => api(`household/remove/${i.id}/`, {}))}>Decline</Button></div>
+      ))}
+      {data.shared_with_me.map((s) => (
+        <div key={s.owner_id} className="row simple"><div><b>{s.owner}&apos;s registry</b><small>You have access</small></div>
+          <Button onClick={() => run(() => api('household/switch/', { owner_id: s.owner_id }), () => window.location.assign('/'))}>Open</Button>
+          <Button variant="ghost" onClick={() => run(() => api(`household/remove/${s.membership_id}/`, {}))}>Leave</Button></div>
+      ))}
+      {msg && <p className="ok-msg">{msg}</p>}
+      {err && <p className="err" role="alert">{err}</p>}
+    </Glass>
+  )
+}
+
 export default function Settings({ user, onDeleted }) {
   const { data, error } = useFetch('profile/')
   const [f, setF] = useState(null)
@@ -51,6 +87,7 @@ export default function Settings({ user, onDeleted }) {
       {msg && <p className="ok-msg">{msg}</p>}
       {err && <p className="err">{err}</p>}
 
+      <Household />
       <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3>Profile</h3>
         <form onSubmit={saveProfile}>

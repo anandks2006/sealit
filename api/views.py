@@ -69,8 +69,10 @@ def product_json(p):
 @ensure_csrf_cookie
 @require_GET
 def session(request):
-    u = request.user
-    return JsonResponse({"user": user_json(u) if u.is_authenticated else None})
+    u = request.real_user
+    acting = request.acting_as
+    return JsonResponse({"user": user_json(u) if u.is_authenticated else None,
+                         "acting_as": user_json(acting) if acting else None})
 
 
 @require_POST
@@ -138,6 +140,9 @@ def products(request):
             return JsonResponse({"error": "Name is required."}, status=400)
         p = Product.objects.create(owner=request.user, name=name, brand=str(d.get("brand", "")).strip()[:120],
                                    model=str(d.get("model", "")).strip()[:120])
+        from audit.services import log_action
+
+        log_action(request.user, "product.create", p)
         return JsonResponse(product_json(p), status=201)
     q = request.GET.get("q", "").strip()
     qs = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
@@ -184,6 +189,9 @@ def product_archive(request, pk, action="archive"):
         p.restore()
     else:
         return JsonResponse({"error": "Unknown action."}, status=400)
+    from audit.services import log_action
+
+    log_action(request.user, f"product.{action}", p)
     return JsonResponse({"ok": True, "status": p.current_status})
 
 
@@ -1016,6 +1024,66 @@ def sharing_create_link(request):
 
 
 RESALE_SECTIONS = ["identity", "image", "warranty", "service", "ownership"]  # no price, invoice or serials
+
+
+@api
+def household(request):
+    """Who shares my registry, invites for me, and registries I can switch into."""
+    from accounts.models import HouseholdMember
+
+    me = request.real_user
+    return JsonResponse({
+        "members": [{"id": h.pk, "email": h.member.email, "status": h.status}
+                    for h in HouseholdMember.objects.filter(owner=me).select_related("member")],
+        "invites": [{"id": h.pk, "owner": user_json(h.owner)["name"], "owner_email": h.owner.email}
+                    for h in HouseholdMember.objects.filter(member=me, status="INVITED").select_related("owner")],
+        "shared_with_me": [{"owner_id": h.owner_id, "owner": user_json(h.owner)["name"], "membership_id": h.pk}
+                           for h in HouseholdMember.objects.filter(member=me, status="ACTIVE").select_related("owner")],
+        "acting_as": request.session.get("acting_as") if request.acting_as else None,
+    })
+
+
+@api
+@require_POST
+def household_action(request, action, pk=None):
+    from accounts.models import HouseholdMember, User
+    from audit.services import log_action
+
+    me = request.real_user
+    d = body(request)
+    if action == "invite":
+        target = User.objects.filter(email__iexact=str(d.get("email", "")).strip(), is_active=True).first()
+        if target is None or target.pk == me.pk:
+            # Same answer either way: don't reveal which emails have accounts.
+            return JsonResponse({"ok": True, "message": "If that person has a Sealit account, they'll see your invite."})
+        HouseholdMember.objects.get_or_create(owner=me, member=target)
+        log_action(me, "household.invite", None, {"member": target.pk})
+        return JsonResponse({"ok": True, "message": "If that person has a Sealit account, they'll see your invite."})
+    link = HouseholdMember.objects.filter(pk=pk).filter(Q(owner=me) | Q(member=me)).first() if pk else None
+    if action == "accept":
+        if not link or link.member_id != me.pk:
+            return JsonResponse({"error": "Not found"}, status=404)
+        link.status = "ACTIVE"
+        link.save(update_fields=["status"])
+        log_action(me, "household.accept", link)
+    elif action == "remove":  # owner removes a member, or a member leaves / declines
+        if not link:
+            return JsonResponse({"error": "Not found"}, status=404)
+        if link.member_id == me.pk and request.session.get("acting_as") == link.owner_id:
+            request.session.pop("acting_as", None)
+        link.delete()
+        log_action(me, "household.remove", None, {"owner": link.owner_id, "member": link.member_id})
+    elif action == "switch":
+        owner_id = d.get("owner_id")
+        if owner_id in (None, "", 0):
+            request.session.pop("acting_as", None)
+        elif HouseholdMember.objects.filter(owner_id=owner_id, member=me, status="ACTIVE").exists():
+            request.session["acting_as"] = int(owner_id)
+        else:
+            return JsonResponse({"error": "Not found"}, status=404)
+    else:
+        return JsonResponse({"error": "Unknown action."}, status=400)
+    return JsonResponse({"ok": True})
 
 
 @api

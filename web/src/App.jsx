@@ -37,8 +37,9 @@ const Icon = ({ d }) => (
 
 export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading
+  const [acting, setActing] = useState(null) // owner whose registry we are viewing as a household member
   const loc = useLocation()
-  useEffect(() => { api('session/').then((d) => setUser(d.user), () => setUser(null)) }, [])
+  useEffect(() => { api('session/').then((d) => { setUser(d.user); setActing(d.acting_as) }, () => setUser(null)) }, [])
 
   const isPublic = loc.pathname.startsWith('/s/') || loc.pathname === '/reset-password'
   if (isPublic) {
@@ -56,6 +57,8 @@ export default function App() {
   if (user === undefined) return <><Background /><div className="boot"><i className="spin big" /></div></>
   if (!user) return <><Background /><Login onLogin={setUser} /></>
 
+  const leave = async () => { await api('household/switch/', { owner_id: null }); window.location.assign('/') }
+  const ACTING_OK = new Set(['/', '/products', '/warranties', '/evidence', '/purchases', '/service'])
   const out = async () => { await api('logout/', {}); setUser(null) }
   return (
     <>
@@ -64,7 +67,7 @@ export default function App() {
         <aside className="side">
           <div className="brand"><Icon d="M12 2l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V5zM8.5 12l2.5 2.5 4.5-5" /> Sealit</div>
           <nav>
-            {NAV.map(([to, label, d]) => (
+            {NAV.filter(([to]) => !acting || ACTING_OK.has(to)).map(([to, label, d]) => (
               <NavLink key={to} to={to} end={to === '/'} className="nav">
                 {({ isActive }) => (<>
                   {isActive && <motion.i layoutId="pill" className="nav-pill" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
@@ -78,6 +81,7 @@ export default function App() {
           </div>
         </aside>
         <main className="main">
+          {acting && <p className="hint" role="status">Viewing {acting.name}&apos;s registry as a household member. <button className="classic" onClick={leave}>Switch back</button></p>}
           <AnimatePresence mode="wait">
             <motion.div key={loc.pathname} initial={{ opacity: 0, y: 12, filter: 'blur(6px)' }}
               animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
@@ -106,7 +110,7 @@ export default function App() {
           </AnimatePresence>
         </main>
         <nav className="tabs">
-          {TABS.map(([to, label, d]) => (
+          {TABS.filter(([to]) => !acting || ACTING_OK.has(to)).map(([to, label, d]) => (
             <NavLink key={to} to={to} end={to === '/'} className="tab"><Icon d={d} /><span>{label}</span></NavLink>
           ))}
         </nav>

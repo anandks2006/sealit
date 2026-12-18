@@ -13,7 +13,7 @@ def log_action(user, action, obj=None, metadata=None):
             action=action,
             object_type=obj.__class__.__name__ if obj is not None else "",
             object_id=str(getattr(obj, "pk", "") or ""),
-            metadata=metadata or {},
+            metadata={**(metadata or {}), **({"acted_by": user._acting_member} if getattr(user, "_acting_member", None) else {})},
         )
     except Exception:  # pragma: no cover - audit must not break requests
         logger.exception("Failed to write audit event %s", action)

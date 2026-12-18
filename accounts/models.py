@@ -76,3 +76,20 @@ class User(AbstractBaseUser, PermissionsMixin):
         if self.email and not self.is_superuser and not self.display_name:
             pass  # display name stays optional; get_display_name() derives a fallback
         super().save(*args, **kwargs)
+
+
+class HouseholdMember(models.Model):
+    """`owner` lets `member` view and add to the owner's registry (invite -> accept)."""
+
+    class Status(models.TextChoices):
+        INVITED = "INVITED", "Invited"
+        ACTIVE = "ACTIVE", "Active"
+
+    owner = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="household_members")
+    member = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="households_joined")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.INVITED)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["owner", "member"], name="uniq_household_pair"),
+                       models.CheckConstraint(condition=~models.Q(owner=models.F("member")), name="household_not_self")]
