@@ -39,6 +39,21 @@ function Household() {
   )
 }
 
+function Calendar() {
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  const go = async (path, body) => { setErr(''); try { setUrl((await api(path, body)).url) } catch (e) { setErr(e.message) } }
+  return (
+    <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <h3>Calendar</h3>
+      <p className="muted small">Subscribe in Google, Apple or Outlook calendar to see warranty ends, return deadlines, maintenance and claim follow-ups, with a reminder 3 days before. Anyone with the link can read it, so keep it private; regenerate to cut off an old link.</p>
+      {url ? <input readOnly value={url} onFocus={(e) => e.target.select()} aria-label="Calendar link" /> : <Button onClick={() => go('calendar/')}>Show my calendar link</Button>}
+      {url && <Button variant="ghost" onClick={() => go('calendar/regenerate/', {})}>Regenerate link</Button>}
+      {err && <p className="err" role="alert">{err}</p>}
+    </Glass>
+  )
+}
+
 export default function Settings({ user, onDeleted }) {
   const { data, error } = useFetch('profile/')
   const [f, setF] = useState(null)
@@ -88,6 +103,7 @@ export default function Settings({ user, onDeleted }) {
       {err && <p className="err">{err}</p>}
 
       <Household />
+      <Calendar />
       <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3>Profile</h3>
         <form onSubmit={saveProfile}>

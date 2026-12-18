@@ -6,7 +6,7 @@ ALLOWED API areas are reachable; account, export, Gmail, sharing, notifications,
 ownership transfers and resale links are not."""
 from django.http import JsonResponse
 
-ALLOWED = ("today/", "products/", "purchases/", "warranties/", "claims/", "service/", "evidence/", "maintenance/",
+ALLOWED = ("today/", "products/", "purchases/", "warranties/", "claims/", "service/", "evidence/", "maintenance/", "search/", "reports/",
            "household/", "session/", "logout/")
 DENIED = ("/resale-pack/",)
 

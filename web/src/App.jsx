@@ -17,13 +17,17 @@ import Gmail from './pages/Gmail.jsx'
 import Notifications from './pages/Notifications.jsx'
 import Settings from './pages/Settings.jsx'
 import { ClaimPage } from './pages/Claims.jsx'
+import Search from './pages/Search.jsx'
+import Report from './pages/Report.jsx'
 
 const NAV = [['/', 'Today', 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'],
+  ['/search', 'Search', 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5'],
   ['/products', 'Products', 'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'],
   ['/warranties', 'Warranties', 'M12 2l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V5zM8.5 12l2.5 2.5 4.5-5'],
   ['/evidence', 'Receipts', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4'],
   ['/purchases', 'Purchases', 'M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 12h6'],
   ['/service', 'Service', 'M14.7 6.3a4.5 4.5 0 0 0-5.9 5.4L3 17.5V21h3.5l5.8-5.8A4.5 4.5 0 0 0 17.7 9.3l-2.6 2.6-2.6-.6-.6-2.6z'],
+  ['/report', 'Report', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ['/ownership', 'Ownership', 'M16 4h5v5M21 4l-9 9M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5'],
   ['/sharing', 'Sharing', 'M8.6 12.6a3.5 3.5 0 0 1 0-1.2l8-4.6a3.5 3.5 0 1 1 .9 1.6l-8 4.6a3.5 3.5 0 0 1-.9-.4zm0 0a3.5 3.5 0 1 0 0 6.8 3.5 3.5 0 0 0 0-6.8z'],
   ['/gmail', 'Gmail', 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 0l8 6 8-6'],
@@ -59,7 +63,7 @@ export default function App() {
   if (!user) return <><Background /><Login onLogin={setUser} /></>
 
   const leave = async () => { await api('household/switch/', { owner_id: null }); window.location.assign('/') }
-  const ACTING_OK = new Set(['/', '/products', '/warranties', '/evidence', '/purchases', '/service'])
+  const ACTING_OK = new Set(['/', '/search', '/report', '/products', '/warranties', '/evidence', '/purchases', '/service'])
   const out = async () => { await api('logout/', {}); setUser(null) }
   return (
     <>
@@ -89,6 +93,8 @@ export default function App() {
               transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
               <Routes location={loc}>
                 <Route path="/" element={<Today user={user} />} />
+                <Route path="/search" element={<Search />} />
+                <Route path="/report" element={<Report />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/products/:id" element={<ProductDetail />} />
                 <Route path="/products/:id/passport" element={<PassportPage />} />

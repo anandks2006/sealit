@@ -50,6 +50,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     timezone_name = models.CharField(max_length=64, default="UTC")
     # Notification preferences (PRD NOTIF-01/02)
     email_notifications = models.BooleanField(default=True)
+    calendar_token = models.CharField(max_length=64, blank=True, db_index=True)
     warranty_reminder_days = models.PositiveIntegerField(
         default=30, help_text="Remind me this many days before a warranty expires."
     )

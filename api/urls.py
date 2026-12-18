@@ -35,6 +35,10 @@ urlpatterns = [
     path("household/<str:action>/<int:pk>/", views.household_action),
     path("products/<int:pk>/maintenance/", views.maintenance),
     path("maintenance/<int:pk>/<str:action>/", views.maintenance_action),
+    path("search/", views.search),
+    path("reports/", views.report),
+    path("calendar/", views.calendar_info),
+    path("calendar/regenerate/", views.calendar_info, {"regenerate": True}),
     path("ownership/", views.ownership),
     path("ownership/transfers/<int:pk>/<str:action>/", views.ownership_transfer_respond),
     # evidence

@@ -1683,3 +1683,156 @@ def delete_account(request):
     auth_logout(request)
     user.delete()
     return JsonResponse({"ok": True})
+
+
+# ---- search, yearly report, calendar feed ----------------------------------
+
+@api
+@require_GET
+def search(request):
+    """One box over products, purchases, warranties and service records."""
+    from purchases.models import Purchase
+    from servicing.models import ServiceRecord
+
+    q = request.GET.get("q", "").strip()[:100]
+    if len(q) < 2:
+        return JsonResponse({"results": []})
+    u, out = request.user, []
+
+    def add(kind, rows):
+        out.extend({"kind": kind, **r} for r in rows)
+
+    add("Product", [{"id": p.pk, "title": p.name, "sub": " ".join(filter(None, [p.brand, p.model])), "to": f"/products/{p.pk}"}
+                    for p in Product.objects.filter(owner=u).filter(
+                        Q(name__icontains=q) | Q(brand__icontains=q) | Q(model__icontains=q)
+                        | Q(identifiers__identifier_value__icontains=q)).distinct()[:8]])
+    add("Purchase", [{"id": p.pk, "title": p.retailer_name or "Purchase", "sub": " · ".join(filter(None, [p.invoice_number, str(p.purchase_date or "")])), "to": f"/purchases/{p.pk}"}
+                     for p in Purchase.objects.filter(owner=u).filter(
+                         Q(retailer_name__icontains=q) | Q(invoice_number__icontains=q) | Q(order_number__icontains=q)
+                         | Q(items__description__icontains=q)).distinct()[:8]])
+    add("Warranty", [{"id": w.pk, "title": f"{w.product.name} — {w.provider or w.get_coverage_type_display()}", "sub": w.reference_number, "to": f"/products/{w.product_id}"}
+                     for w in Warranty.objects.filter(product__owner=u).filter(
+                         Q(provider__icontains=q) | Q(reference_number__icontains=q)).select_related("product")[:8]])
+    add("Service", [{"id": r.pk, "title": f"{r.product.name} — {r.get_service_type_display()}", "sub": str(r.service_date), "to": f"/products/{r.product_id}"}
+                    for r in ServiceRecord.objects.filter(product__owner=u).filter(
+                        Q(provider__icontains=q) | Q(problem_description__icontains=q) | Q(notes__icontains=q)
+                        | Q(work_performed__icontains=q)).select_related("product")[:8]])
+    return JsonResponse({"results": out})
+
+
+@api
+@require_GET
+def report(request):
+    """What the user spent in a year: per currency, never mixing currencies."""
+    from purchases.models import Purchase
+    from servicing.models import ServiceRecord
+    from warranties.models import WarrantyClaim
+
+    u = request.user
+    years = sorted({d.year for d in Purchase.objects.filter(owner=u, purchase_date__isnull=False).values_list("purchase_date", flat=True)}
+                   | {d.year for d in ServiceRecord.objects.filter(product__owner=u).values_list("service_date", flat=True)}, reverse=True)
+    try:
+        year = int(request.GET.get("year") or (years[0] if years else timezone.localdate().year))
+    except ValueError:
+        return JsonResponse({"error": "Bad year."}, status=400)
+    cur = {}
+
+    def bucket(c):
+        return cur.setdefault(c, {"currency": c, "spent": Decimal(0), "repairs": Decimal(0), "purchases": 0,
+                                  "months": [Decimal(0)] * 12, "retailers": {}})
+
+    for p in Purchase.objects.filter(owner=u, purchase_date__year=year):
+        b = bucket(p.currency)
+        b["purchases"] += 1
+        if p.total:
+            b["spent"] += p.total
+            b["months"][p.purchase_date.month - 1] += p.total
+            name = p.retailer_name or "Unknown"
+            b["retailers"][name] = b["retailers"].get(name, Decimal(0)) + p.total
+    for r in ServiceRecord.objects.filter(product__owner=u, service_date__year=year, cost__isnull=False):
+        bucket(r.currency)["repairs"] += r.cost
+    claims = WarrantyClaim.objects.filter(product__owner=u, submitted_at__year=year)
+    return JsonResponse({
+        "year": year, "years": years,
+        "claims": {"opened": claims.count(), "resolved": claims.filter(status="RESOLVED").count()},
+        "currencies": [{"currency": b["currency"], "spent": str(b["spent"]), "repairs": str(b["repairs"]), "purchases": b["purchases"],
+                        "months": [str(m) for m in b["months"]],
+                        "top_retailers": [{"name": n, "total": str(t)} for n, t in sorted(b["retailers"].items(), key=lambda x: -x[1])[:5]]}
+                       for b in cur.values()],
+    })
+
+
+def _ics_escape(s):
+    return str(s).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+
+
+def _ics_fold(line):
+    out, b = [], line.encode()
+    while len(b) > 74:
+        cut = 74
+        while b[cut] & 0xC0 == 0x80:  # don't split a UTF-8 character
+            cut -= 1
+        out.append(b[:cut].decode())
+        b = b[cut:]
+        b = b" " + b
+    out.append(b.decode())
+    return "\r\n".join(out)
+
+
+def build_calendar(user, today):
+    """ICS text of everything with a date coming up. All-day events, stable UIDs."""
+    from datetime import timedelta
+
+    from purchases.models import Purchase
+    from servicing.models import MaintenanceTask
+    from warranties.models import WarrantyClaim
+
+    events = []
+    for w in Warranty.objects.filter(product__owner=user, cancelled=False, end_date__gte=today).select_related("product"):
+        events.append((f"w{w.pk}", w.end_date, f"Warranty ends: {w.product.name}", w.provider))
+    for p in Purchase.objects.filter(owner=user, return_by__gte=today):
+        events.append((f"r{p.pk}", p.return_by, f"Return window closes: {p.retailer_name or 'purchase'}", p.invoice_number))
+    for t in MaintenanceTask.objects.filter(product__owner=user, product__current_status="ACTIVE", next_due__gte=today).select_related("product"):
+        events.append((f"m{t.pk}", t.next_due, f"{t.title}: {t.product.name}", ""))
+    for c in WarrantyClaim.objects.filter(product__owner=user, follow_up_on__gte=today).select_related("product"):
+        events.append((f"c{c.pk}", c.follow_up_on, f"Chase warranty claim: {c.product.name}", c.claim_reference))
+    stamp = timezone.now().strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sealit//EN", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Sealit"]
+    for uid, day, title, desc in events:
+        lines += ["BEGIN:VEVENT", f"UID:{uid}-{user.pk}@sealit", f"DTSTAMP:{stamp}",
+                  f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
+                  f"SUMMARY:{_ics_escape(title)}"]
+        if desc:
+            lines.append(f"DESCRIPTION:{_ics_escape(desc)}")
+        lines += ["BEGIN:VALARM", "ACTION:DISPLAY", f"DESCRIPTION:{_ics_escape(title)}", "TRIGGER:-P3D", "END:VALARM", "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_ics_fold(line) for line in lines) + "\r\n"
+
+
+@api
+def calendar_info(request, regenerate=False):
+    """The secret subscription URL. POST regenerates it (the old one stops working)."""
+    import secrets
+
+    if regenerate and request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+    u = request.user
+    if regenerate or not u.calendar_token:
+        u.calendar_token = secrets.token_urlsafe(24)
+        u.save(update_fields=["calendar_token"])
+    base = (settings.SEALIT_BASE_URL or request.build_absolute_uri("/")).rstrip("/")
+    return JsonResponse({"url": f"{base}/calendar/{u.calendar_token}.ics"})
+
+
+def calendar_feed(request, token):
+    """Unauthenticated by design (calendar apps can't log in): the token is the credential."""
+    from django.http import HttpResponse
+
+    from accounts.models import User
+
+    user = User.objects.filter(calendar_token=token, is_active=True).first() if len(token) >= 20 else None
+    if not user:
+        raise Http404
+    resp = HttpResponse(build_calendar(user, timezone.localdate()), content_type="text/calendar; charset=utf-8")
+    resp["Cache-Control"] = "private, max-age=900"
+    return resp

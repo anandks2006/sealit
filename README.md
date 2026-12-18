@@ -7,6 +7,7 @@
 - **Receipts to records:** scan or upload a receipt, forward an order email (Gmail import) or paste text. Where possible nothing is OCR'd: PDF text layers, schema.org order data in emails, GST e-invoice / UPI / GS1 / product QR codes and barcodes are read directly. You review, then it becomes a purchase, product and warranty.
 - **Warranty and return windows:** calculated status (unknown is never shown as expired), a return-by deadline per purchase, and reminders by in-app notification and email.
 - **Warranty claims:** start a claim, log each call or status change on a timeline, get chase-up reminders, and download the claim kit with the claim attached.
+- **Search, year in review, calendar:** one search box across everything, spend per year per currency, and a private calendar feed (ICS) for warranty ends, return deadlines, maintenance and claim chases.
 - **Maintenance:** recurring tasks per product; marking one done logs a service record and schedules the next.
 - **Money moments:** warranty claim kit (PDF packet), insurance inventory snapshot (PDF/CSV), cost of ownership with a repair-vs-replace hint, and a resale pack (30-day passport link without financials + listing text).
 - **Sharing:** passport links and shares to other users with per-section control; household access lets a trusted person view and add to your registry (see `docs/SECURITY.md`).

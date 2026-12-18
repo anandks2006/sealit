@@ -34,6 +34,7 @@ def service_worker(request):
 urlpatterns = [
     path("health/", health_check, name="health"),
     path("sw.js", service_worker, name="service_worker"),
+    path("calendar/<str:token>.ics", api_views.calendar_feed),
     path("admin/", admin.site.urls),
     path("api/", include("api.urls")),
     # Redirect-only OAuth endpoints (no HTML): Google sign-in + Gmail connect.
