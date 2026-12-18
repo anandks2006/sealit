@@ -194,7 +194,7 @@ export function Review() {
             <details className="more"><summary>More amounts and order details</summary>
               <div className="fields">{FIELDS.filter(([k]) => MORE.has(k)).map(([k, l, t]) => <Field key={k} k={k} l={l} t={t} f={f} set={set} errs={errs} low={lowConf(k)} />)}</div></details>
             <h2>Save it as</h2>
-            {data.suggested_product && <p className="hint">Matched your product “{data.suggested_product.name}” by {data.suggested_product.matched_by === 'barcode' ? 'barcode' : 'serial number'}, so this will link to it instead of creating a new one.</p>}
+            {data.suggested_product && <p className="hint">Matched your product “{data.suggested_product.name}” by {({ barcode: 'barcode', qr_code: 'QR code', imei: 'IMEI' })[data.suggested_product.matched_by] || 'serial number'}, so this will link to it instead of creating a new one.</p>}
             <label className="check"><input type="checkbox" checked={f.create_purchase} onChange={(e) => set('create_purchase', e.target.checked)} /> Create a purchase from these details</label>
             <label>New product name<input value={f.new_product_name} onChange={(e) => set('new_product_name', e.target.value)} /></label>
             <label>Warranty length (months)<input type="number" min="1" max="120" value={f.warranty_months} onChange={(e) => set('warranty_months', e.target.value)} /></label>

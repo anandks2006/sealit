@@ -236,7 +236,8 @@ def accept_review(item, user, *, reviewed, product=None, purchase=None,
         from products.models import IdentifierType, ProductIdentifier
         from products.services import duplicate_identifier_warning
 
-        for kind, key in ((IdentifierType.SERIAL, "serial_number"), (IdentifierType.BARCODE, "barcode")):
+        for kind, key in ((IdentifierType.SERIAL, "serial_number"), (IdentifierType.BARCODE, "barcode"),
+                          (IdentifierType.QR, "qr_code"), (IdentifierType.IMEI, "imei")):
             value = (reviewed.get(key) or "").strip()
             if not value:
                 continue

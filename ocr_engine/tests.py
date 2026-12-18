@@ -304,3 +304,46 @@ class TextAngleTests(SimpleTestCase):
         out, angle = deskew(self._page(25))
         self.assertAlmostEqual(angle, -25, delta=1.5)
         self.assertGreaterEqual(out.shape[0], 900)
+
+
+class QrPayloadTests(SimpleTestCase):
+    def test_gs1_digital_link(self):
+        from ocr_engine.structured import parse_qr_text
+
+        d, _ = parse_qr_text("https://id.gs1.org/01/09506000134352/21/SN%2012345?17=261231")
+        self.assertEqual((d["barcode"], d["serial_number"]), ("09506000134352", "SN 12345"))
+
+    def test_gs1_element_string(self):
+        from ocr_engine.structured import parse_qr_text
+
+        d, _ = parse_qr_text("(01)09506000134352(21)ABC123")
+        self.assertEqual((d["barcode"], d["serial_number"]), ("09506000134352", "ABC123"))
+
+    def test_upi_gives_retailer_and_total(self):
+        from ocr_engine.structured import parse_qr_text
+
+        d, c = parse_qr_text("upi://pay?pa=shop@bank&pn=Acme%20Stores&am=499.50&cu=INR")
+        self.assertEqual((d["retailer"], d["total"], d["currency"]), ("Acme Stores", "499.50", "INR"))
+        self.assertLess(c["total"], 0.9)  # a payment amount is a weaker hint than an invoice total
+
+    def test_product_url_with_serial_and_imei(self):
+        from ocr_engine.structured import parse_qr_text
+
+        d, _ = parse_qr_text("https://maker.example/register?sn=XY-99&imei=490154203237518")
+        self.assertEqual((d["serial_number"], d["imei"], d["qr_code"][:8]), ("XY-99", "490154203237518", "https://"))
+
+    def test_bare_imei_needs_valid_checksum(self):
+        from ocr_engine.structured import parse_qr_text
+
+        self.assertEqual(parse_qr_text("490154203237518")[0], {"imei": "490154203237518"})
+        self.assertEqual(parse_qr_text("490154203237519")[0], {})
+        self.assertEqual(parse_qr_text("hello")[0], {})
+
+    def test_product_qr_image_end_to_end(self):
+        import qrcode
+
+        from ocr_engine.structured import qr_fields
+
+        img = np.array(qrcode.make("https://maker.example/p?serial=ZZ-1", box_size=4).convert("L"))
+        data, _ = qr_fields(img)
+        self.assertEqual((data["serial_number"], data["qr_code"]), ("ZZ-1", "https://maker.example/p?serial=ZZ-1"))

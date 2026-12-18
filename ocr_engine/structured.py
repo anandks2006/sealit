@@ -94,6 +94,50 @@ def _gst_payload(text):
         return None
 
 
+_GS1_AI = {"01": "barcode", "21": "serial_number"}
+
+
+def parse_qr_text(text):
+    """Fields from non-invoice QR payloads: GS1 Digital Link / element strings,
+    UPI payment QRs, URLs carrying a serial/IMEI, bare IMEI. Else ({}, {})."""
+    from urllib.parse import parse_qs, unquote, urlparse
+
+    data, conf = {}, {}
+    text = (text or "").strip()
+    if not text:
+        return data, conf
+
+    def put(key, value, c=0.9):
+        value = str(value).strip()
+        if value and key not in data:
+            data[key], conf[key] = value, c
+
+    if text.lower().startswith("upi://"):
+        q = {k: v[0] for k, v in parse_qs(urlparse(text).query).items()}
+        put("retailer", unquote(q.get("pn", "")), 0.8)
+        if re.fullmatch(r"\d+(\.\d{1,2})?", q.get("am", "")):
+            put("total", f"{float(q['am']):.2f}", 0.8)
+            put("currency", q.get("cu", "INR"), 0.8)
+        return data, conf
+    if re.fullmatch(r"\d{15}", text) and sum(int(c) * (2 if i % 2 else 1) // 10 + int(c) * (2 if i % 2 else 1) % 10 for i, c in enumerate(text)) % 10 == 0:
+        put("imei", text)
+        return data, conf
+    elements = re.findall(r"\((\d{2})\)([^()]+)", text)  # (01)0123...(21)SERIAL
+    if not elements and text.lower().startswith(("http://", "https://")):
+        path = urlparse(text).path.split("/")  # GS1 Digital Link: /01/<gtin>/21/<serial>
+        elements = [(a, unquote(b)) for a, b in zip(path, path[1:]) if a in _GS1_AI]
+    for ai, value in elements:
+        if ai in _GS1_AI:
+            put(_GS1_AI[ai], value, 0.95)
+    if text.lower().startswith(("http://", "https://")):
+        query = {k.lower(): v[0] for k, v in parse_qs(urlparse(text).query).items()}
+        for key in ("sn", "serial", "serialnumber", "serial_number", "s/n"):
+            put("serial_number", query.get(key, ""), 0.9)
+        put("imei", query.get("imei", ""), 0.9)
+        put("qr_code", text[:255], 0.95)
+    return data, conf
+
+
 def qr_fields(image):
     """Decode QR/barcodes on a BGR/gray image. The GST e-invoice signature is NOT verified."""
     import cv2
@@ -114,6 +158,10 @@ def qr_fields(image):
     for text in texts:
         doc = _gst_payload(text) if text else None
         if not isinstance(doc, dict):
+            extra, extra_conf = parse_qr_text(text)
+            for key, value in extra.items():
+                data.setdefault(key, value)
+                conf.setdefault(key, extra_conf[key])
             continue
         if doc.get("DocNo"):
             data["invoice_number"], conf["invoice_number"] = str(doc["DocNo"]), 0.95

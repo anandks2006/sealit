@@ -304,7 +304,7 @@ def _suggest_product(user, data):
     """The user's own product whose identifier equals a scanned barcode/serial."""
     from products.models import ProductIdentifier
 
-    for key in ("barcode", "serial_number"):
+    for key in ("barcode", "qr_code", "imei", "serial_number"):
         value = str(data.get(key) or "").strip()
         ident = value and ProductIdentifier.objects.filter(
             product__owner=user, identifier_value__iexact=value).select_related("product").first()
@@ -369,6 +369,8 @@ def evidence_review(request, pk):
     reviewed["purchase_date"] = c["purchase_date"].isoformat() if c["purchase_date"] else ""
     reviewed["line_items"] = extracted.get("line_items", [])
     reviewed["barcode"] = extracted.get("barcode", "")
+    reviewed["qr_code"] = extracted.get("qr_code", "")
+    reviewed["imei"] = extracted.get("imei", "")
     e.evidence_type = c["evidence_type"]
     e.save(update_fields=["evidence_type", "updated_at"])
     if e.processing_status == ProcessingStatus.FAILED:
