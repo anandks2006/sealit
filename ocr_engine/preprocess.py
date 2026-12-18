@@ -177,7 +177,9 @@ def preprocess_image(image, options=None):
         gray = enhance_contrast(gray)
         operations.append("clahe_contrast")
 
-    gray, scale = upscale_if_small(gray)
+    scale = 1.0
+    if options.get("upscale", True):
+        gray, scale = upscale_if_small(gray)
     if scale != 1.0:
         operations.append(f"upscale:{scale:.2f}x")
 

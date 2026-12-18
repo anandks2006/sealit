@@ -11,6 +11,10 @@ from .engines import EngineUnavailable, get_engine
 from .extraction import extract_fields
 from .preprocess import load_image, preprocess_image
 
+# OCRia is robust to raw pixels: warp + contrast only (~0.3 s). Full pipeline is the retry.
+FAST_OPTIONS = {"deskew": False, "denoise": False, "threshold": False, "upscale": False}
+FAST_MIN_FIELDS = 4
+
 logger = logging.getLogger(__name__)
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp")
@@ -107,16 +111,22 @@ def process_evidence_item(item, engine_name=None, preprocess_options=None):
                 metadata["pdf_pages_rendered"] = len(pages)
                 raw_text = "\n".join(engine.run(page) for page in pages)
         elif attachment.file_name.lower().endswith(IMAGE_EXTENSIONS):
-            try:
-                image = load_image(attachment.original_file.path)
-                processed, metadata = preprocess_image(image, preprocess_options)
-            except ValueError as exc:
-                raise EngineUnavailable(str(exc)) from exc
-            metadata["preprocess_options"] = preprocess_options or {}
             engine = get_engine(engine_name)
             engine_label = engine.name
             engine_version = str(engine.version)
+            try:
+                image = load_image(attachment.original_file.path)
+                fast = engine.name == "ocria-nano" and not preprocess_options
+                processed, metadata = preprocess_image(image, FAST_OPTIONS if fast else preprocess_options)
+            except ValueError as exc:
+                raise EngineUnavailable(str(exc)) from exc
+            metadata["preprocess_options"] = preprocess_options or {}
             raw_text = engine.run(processed)
+            if fast and len(extract_fields(raw_text)[0]) < FAST_MIN_FIELDS:
+                # Fast pass looked weak: retry once with the full pipeline.
+                processed, metadata = preprocess_image(image)
+                metadata["fast_pass_retried"] = True
+                raw_text = engine.run(processed)
         else:
             raise EngineUnavailable(f"Unsupported file type for OCR: {attachment.file_name}")
 

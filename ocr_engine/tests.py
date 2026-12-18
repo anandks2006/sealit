@@ -232,12 +232,12 @@ class OcriaEngineTests(TestCase):
 
         self.assertIsInstance(get_engine("ocria-nano"), OcriaEngine)
 
-    def test_missing_cli_is_engine_unavailable(self):
-        import numpy as np
+    def test_missing_liteparse_is_engine_unavailable(self):
+        import sys
         from unittest import mock
 
         from ocr_engine.engines import EngineUnavailable, OcriaEngine
 
-        with mock.patch("ocr_engine.engines.shutil.which", return_value=None):
+        with mock.patch.object(OcriaEngine, "_parser", None), mock.patch.dict(sys.modules, {"liteparse": None}):
             with self.assertRaises(EngineUnavailable):
                 OcriaEngine().run(np.zeros((8, 8), dtype="uint8"))

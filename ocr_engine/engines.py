@@ -7,6 +7,7 @@ text (PRD 4.6.7).
 """
 import os
 import shutil
+import threading
 
 from django.conf import settings
 
@@ -162,33 +163,44 @@ class TesseractEngine:
 
 
 class OcriaEngine:
-    """LlamaIndex OCRia-nano-1 via the LiteParse CLI (`pip install liteparse`,
-    then `lit models pull ocria-nano`). CPU-only, runs as a subprocess."""
+    """LlamaIndex OCRia-nano-1 via LiteParse (`pip install liteparse`, then
+    `lit models pull ocria-nano`). CPU-only; the parser is kept warm
+    in-process, since starting it per image dominates the runtime."""
 
     name = "ocria-nano"
+    _parser = None
+    _lock = threading.Lock()
+
+    @classmethod
+    def _get(cls):
+        with cls._lock:
+            if cls._parser is None:
+                try:
+                    from liteparse import LiteParse
+                except ImportError as exc:
+                    raise EngineUnavailable(
+                        "liteparse is not installed (pip install liteparse && lit models pull ocria-nano)."
+                    ) from exc
+                try:
+                    cls._parser = LiteParse(ocr_backend="ocria-nano", quiet=True)
+                except Exception as exc:
+                    raise EngineUnavailable(f"ocria-nano failed to load: {exc}") from exc
+        return cls._parser
 
     def run(self, image):
-        import subprocess
         import tempfile
 
         import cv2
 
-        cmd = getattr(settings, "SEALIT_LIT_CMD", "") or shutil.which("lit")
-        if not cmd:
-            raise EngineUnavailable("LiteParse (`lit`) not found. pip install liteparse && lit models pull ocria-nano.")
+        parser = self._get()
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "in.png")
             cv2.imwrite(path, image)
             try:
-                out = subprocess.run(
-                    [cmd, "parse", path, "--ocr-backend", "ocria-nano", "-q"],
-                    capture_output=True, text=True, timeout=120,
-                )
-            except (OSError, subprocess.TimeoutExpired) as exc:
+                result = parser.parse(path)
+            except Exception as exc:
                 raise EngineUnavailable(f"ocria-nano failed: {exc}") from exc
-        if out.returncode:
-            raise EngineUnavailable(f"ocria-nano failed: {out.stderr.strip()[:200]}")
-        return out.stdout
+        return "\n".join(page.text for page in result.pages)
 
     @property
     def version(self):
