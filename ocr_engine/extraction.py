@@ -72,12 +72,41 @@ def extract_warranty_months(text):
     return None
 
 
+def normalize_ocr_text(text):
+    """Repair common, unambiguous OCR spacing damage before parsing: a decimal
+    point split from its digits ("5499 .00" / "1295. 46"). Nothing is invented."""
+    text = re.sub(r"(\d)[ \t]+([.,])(\d{2})\b", r"\1\2\3", text)
+    return re.sub(r"(\d)([.,])[ \t]+(\d{2})\b", r"\1\2\3", text)
+
+
+def _reconcile_total(text, data, confidence):
+    """A total line whose number lost its last digit(s) ("TOTAL 8492.4") can be
+    confirmed from the arithmetic on the receipt itself: it is only filled when
+    subtotal/tax/discount/delivery add up to a figure that the damaged token is
+    an exact prefix of. Confidence stays low so the reviewer checks it."""
+    if "total" in data or "subtotal" not in data:
+        return
+    match = re.search(r"(?:^|\n)[ \t]*total[ \t]*[:#-]?[ \t]*(-?[\d,]+(?:\.\d?)?)[ \t]*(?:\n|$)", text, re.IGNORECASE)
+    if not match:
+        return
+    try:
+        expected = Decimal(data["subtotal"]) + Decimal(data.get("tax", "0")) - abs(Decimal(data.get("discount", "0"))) + Decimal(data.get("delivery_charge", "0"))
+    except InvalidOperation:
+        return
+    seen = match.group(1).replace(",", "")
+    candidate = f"{expected:.2f}"
+    if seen and candidate.startswith(seen) and candidate != seen:
+        data["total"] = candidate
+        confidence["total"] = 0.5
+
+
 def extract_fields(text):
     """Returns (candidate_data, confidence_data). Partial extraction is normal."""
     data = {}
     confidence = {}
     if not text:
         return data, confidence
+    text = normalize_ocr_text(text)
 
     # Currency: explicit code or symbol near a money value.
     currency = None
@@ -127,7 +156,7 @@ def extract_fields(text):
             r"(?:^|\n)\s*total\s*[:#-]?\s*" + MONEY_RE,
         ],
         "subtotal": [r"(?:sub\s*-?\s*total|subtotal)\s*[:#-]?\s*" + MONEY_RE],
-        "tax": [r"(?:tax|vat|gst|sales\s*tax)\s*[:#-]?\s*" + MONEY_RE],
+        "tax": [r"(?:tax|vat|gst|sales\s*tax)\s*(?:\(?\d{1,2}(?:\.\d+)?\s*%\)?)?\s*[:#-]?\s*" + MONEY_RE],
         "discount": [r"discount\s*[:#-]?\s*(?:-?\s*)" + MONEY_RE],
         "delivery_charge": [r"(?:delivery|shipping|freight)\s*(?:charge|fee)?\s*[:#-]?\s*" + MONEY_RE],
     }
@@ -136,6 +165,8 @@ def extract_fields(text):
         if value is not None:
             data[key] = value
             confidence[key] = 0.9
+
+    _reconcile_total(text, data, confidence)
 
     serial = _labelled(text, [
         r"(?:s/n|serial(?:\s*no\.?)?|imei)\s*[:#-]?\s*([A-Za-z0-9\*\-]{6,})",
