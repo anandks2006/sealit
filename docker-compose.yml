@@ -11,7 +11,7 @@ x-app: &app
     DATABASE_URL: postgresql://sealit:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/sealit
     DJANGO_DEBUG: "0"
     SEALIT_OCR_ASYNC: "1"      # web only queues; the worker does OCR
-    SEALIT_OCR_ENGINE: auto    # PaddleOCR if installed in the image, else Tesseract
+    SEALIT_OCR_ENGINE: ocria-nano  # baked into the image; paddle | tesseract | auto also work
   volumes:
     - sealit-private:/app/private_media
   restart: unless-stopped

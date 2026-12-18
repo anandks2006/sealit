@@ -1,6 +1,6 @@
 # Sealit
 
-**Personal Product Ownership and Lifecycle Management** — a self-hosted Django web app giving every physical product a persistent, portable digital passport: purchase, invoice evidence, warranty, repairs and ownership history in one user-controlled registry. Receipts are processed **locally** with OpenCV + PaddleOCR (Tesseract fallback) and deterministic extraction rules; a human reviews and confirms everything before it is saved. No paid cloud or AI services.
+**Personal Product Ownership and Lifecycle Management** — a self-hosted Django web app giving every physical product a persistent, portable digital passport: purchase, invoice evidence, warranty, repairs and ownership history in one user-controlled registry. Receipts are processed **locally** with OpenCV + OCRia-nano (PaddleOCR/Tesseract alternatives) and deterministic extraction rules; a human reviews and confirms everything before it is saved. No paid cloud or AI services.
 
 ## Deploy (Docker — recommended)
 
@@ -26,7 +26,7 @@ Open http://127.0.0.1:8000/ → create an account (or use Sign in with Google) �
 The React frontend is prebuilt in `static/app/`. After editing `web/src`, rebuild with `cd web && npm install && npm run build`. In dev, OCR runs when you press "Run OCR"; set `SEALIT_OCR_ASYNC=1` and run `python manage.py process_evidence_queue --watch` to mimic production.
 
 - Initial categories are seeded by migration.
-- Optional primary OCR engine: `pip install -r requirements-ocr.txt` (large; Tesseract is used otherwise; text/PDF-text extraction always works).
+- OCR engine: the Docker image bundles **OCRia-nano-1** (`SEALIT_OCR_ENGINE=ocria-nano`). Outside Docker: `pip install -r requirements-ocria.txt && lit models pull ocria-nano` (~110 MB, CPU only). Check its model license for your use. Alternatives: PaddleOCR (`requirements-ocr.txt`) or Tesseract. Invoice QR codes, email order data and PDF text layers are read without OCR.
 - Optional Gmail: `pip install -r requirements-gmail.txt` — see `docs/GMAIL_INTEGRATION.md`.
 - Reminders outside Docker: schedule `python manage.py generate_reminders` daily.
 - Security checklist: `docs/SECURITY.md`; run `python manage.py check --deploy` against your production env.
@@ -43,7 +43,7 @@ python manage.py test
 
 ## Stack
 
-Python 3.13 · Django 5.2 (modular monolith + JSON API) · React 19 SPA (Vite, Motion) · SQLite (PostgreSQL-ready ORM) · OpenCV · PaddleOCR/Tesseract adapters · ReportLab PDFs · cryptography (Fernet) · Gmail API + Google sign-in (optional).
+Python 3.13 · Django 5.2 (modular monolith + JSON API) · React 19 SPA (Vite, Motion) · SQLite (PostgreSQL-ready ORM) · OpenCV · OCRia-nano/PaddleOCR/Tesseract adapters · ReportLab PDFs · cryptography (Fernet) · Gmail API + Google sign-in (optional).
 
 ## React app (`/app/`)
 

@@ -1,0 +1,5 @@
+# OCRia-nano-1 (LlamaIndex) via LiteParse: small CPU OCR, ~0.4-0.8 s per receipt.
+# After installing, download the ~110 MB model once:  lit models pull ocria-nano
+# Select it with SEALIT_OCR_ENGINE=ocria-nano. Check the model license for your use
+# (modified Open RAIL-M; commercial license above $2M revenue/funding).
+liteparse>=2.26
