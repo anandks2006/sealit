@@ -21,7 +21,12 @@ export function Products() {
       <input className="search" type="search" placeholder="Search name, brand or model" value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <p className="err">{error.message}</p>}
       {!data && !error && <div className="skeleton" />}
-      {data && data.results.length === 0 && <p className="muted">{q ? 'No matches.' : 'No products yet.'}</p>}
+      {data && data.results.length === 0 && (q ? <p className="muted">No matches.</p> : (
+        <div><p className="muted">No products yet — your registry starts here.</p>
+          <Button onClick={() => setOpen(true)}>Add your first product</Button>{' '}
+          <Button variant="ghost" onClick={async () => { try { await api('demo-seed/', {}); setRev((r) => r + 1) } catch (e) { alert(e.message) } }}>Load demo data</Button>
+        </div>
+      ))}
       {data && (
         <motion.div key={q + rev} variants={list} initial="hidden" animate="show" className="stack">
           {data.results.map((p) => (

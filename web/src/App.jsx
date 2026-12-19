@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { api } from './api.js'
 import { Background, Button } from './ui.jsx'
@@ -44,7 +44,37 @@ export default function App() {
   const [user, setUser] = useState(undefined) // undefined = loading
   const [acting, setActing] = useState(null) // owner whose registry we are viewing as a household member
   const loc = useLocation()
+  const nav = useNavigate()
+  const [installEvt, setInstallEvt] = useState(null)
   useEffect(() => { api('session/').then((d) => { setUser(d.user); setActing(d.acting_as) }, () => setUser(null)) }, [])
+  useEffect(() => {
+    const onInstall = (e) => { e.preventDefault(); setInstallEvt(e) }
+    window.addEventListener('beforeinstallprompt', onInstall)
+    return () => window.removeEventListener('beforeinstallprompt', onInstall)
+  }, [])
+  useEffect(() => {
+    if (!user) return
+    const onKey = (e) => {
+      const t = e.target
+      if (t && t.closest && t.closest('input,textarea,select,[contenteditable]')) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); nav('/search'); return }
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'n') nav('/evidence/new')
+      else if (k === 'p') nav('/products')
+      else if (k === 't') nav('/')
+      else if (k === 'w') nav('/warranties')
+      else if (k === '/') { e.preventDefault(); nav('/search') }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [user, nav])
+  const doInstall = async () => {
+    if (!installEvt) return
+    installEvt.prompt()
+    await installEvt.userChoice
+    setInstallEvt(null)
+  }
 
   const isPublic = loc.pathname.startsWith('/s/') || loc.pathname === '/reset-password'
   if (isPublic) {
@@ -83,6 +113,7 @@ export default function App() {
           </nav>
           <div className="who"><b>{user.name}</b><span>{user.email}</span>
             <Button variant="ghost" onClick={out}>Log out</Button>
+            {installEvt && <Button variant="ghost" onClick={doInstall}>Install app</Button>}
           </div>
         </aside>
         <main className="main">
@@ -117,6 +148,9 @@ export default function App() {
             </motion.div>
           </AnimatePresence>
         </main>
+        {loc.pathname !== '/evidence/new' && (
+          <NavLink className="fab" to="/evidence/new" aria-label="Scan a receipt" title="Scan a receipt (N)">+</NavLink>
+        )}
         <nav className="tabs">
           {TABS.filter(([to]) => !acting || ACTING_OK.has(to)).map(([to, label, d]) => (
             <NavLink key={to} to={to} end={to === '/'} className="tab"><Icon d={d} /><span>{label}</span></NavLink>

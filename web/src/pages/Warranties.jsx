@@ -39,7 +39,8 @@ export default function Warranties() {
       <div style={{ marginBottom: '1rem' }}><Button onClick={() => setAdding((a) => !a)}>{adding ? 'Close' : 'Add warranty'}</Button></div>
       {adding && <AddWarranty onDone={() => { setAdding(false); setRev((r) => r + 1) }} />}
       <ClaimsList rev={rev} />
-      {data.results.length === 0 && <p className="muted">No warranties yet.</p>}
+      {data.results.length === 0 && (<div><p className="muted">No warranties yet — add coverage so expiry reminders can watch the dates for you.</p>
+        <Button onClick={() => setAdding(true)}>Add your first warranty</Button></div>)}
       <motion.div variants={list} initial="hidden" animate="show" className="stack">
         {data.results.map((w) => (
           <Glass key={w.id} variants={item} className="card-link">

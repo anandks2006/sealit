@@ -26,7 +26,8 @@ export function Evidence() {
       </div>
       {error && <p className="err">{error.message}</p>}
       {!data && !error && <div className="skeleton" />}
-      {data && data.results.length === 0 && <p className="muted">Nothing here yet. Scan a receipt to begin.</p>}
+      {data && data.results.length === 0 && (<><p className="muted">Nothing here yet. Scan a receipt to begin.</p>
+        <Link to="/evidence/new"><Button>Scan or upload a receipt</Button></Link></>)}
       {data && (
         <motion.div key={status} variants={list} initial="hidden" animate="show" className="stack">
           {data.results.map((e) => (

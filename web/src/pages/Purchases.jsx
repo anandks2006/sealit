@@ -19,7 +19,10 @@ export function Purchases() {
       <input className="search" type="search" placeholder="Retailer, invoice or order number" value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <p className="err">{error.message}</p>}
       {!data && !error && <div className="skeleton" />}
-      {data && data.results.length === 0 && <p className="muted">{q ? 'No matches.' : 'No purchases yet.'}</p>}
+      {data && data.results.length === 0 && (q ? <p className="muted">No matches.</p> : (
+        <div><p className="muted">No purchases yet — record one and link its items to products.</p>
+          <Button onClick={() => setOpen(true)}>Add your first purchase</Button></div>
+      ))}
       {data && (
         <motion.div key={q + rev} variants={list} initial="hidden" animate="show" className="stack">
           {data.results.map((p) => (

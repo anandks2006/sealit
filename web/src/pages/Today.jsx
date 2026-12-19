@@ -1,10 +1,17 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui.jsx'
 import { motion } from 'motion/react'
+import { api } from '../api.js'
 import { Counter, Glass, Meter, Pill, item, list, useFetch } from '../ui.jsx'
 
 export default function Today({ user }) {
   const { data, error } = useFetch('today/')
+  const [demoBusy, setDemoBusy] = useState(false)
+  const loadDemo = async () => {
+    setDemoBusy(true)
+    try { await api('demo-seed/', {}); window.location.reload() } catch (e) { setDemoBusy(false); alert(e.message) }
+  }
   if (error) return <p className="err">{error.message}</p>
   if (!data) return <div className="skeleton" />
   const c = data.counts
@@ -21,6 +28,19 @@ export default function Today({ user }) {
           <Glass key={l} variants={item} className="stat"><b><Counter value={v} /></b><span>{l}</span></Glass>
         ))}
       </motion.div>
+      {(c.products === 0 || c.covered === 0) && (
+        <Glass variants={item} style={{ padding: '1rem', marginBottom: '1rem' }}>
+          <h2>Get started</h2>
+          <p className="row simple"><span>{c.products > 0 ? '✓' : '○'}</span><span><Link to="/products">Add your first product</Link> <span className="muted small">— name alone is enough; serial optional</span></span></p>
+          <p className="row simple"><span>{c.products > 0 && c.review === 0 ? '✓' : '○'}</span><span><Link to="/evidence/new">Scan or upload a receipt</Link> <span className="muted small">— we read it, you verify it</span></span></p>
+          <p className="row simple"><span>{c.covered > 0 ? '✓' : '○'}</span><span><Link to="/warranties">Add warranty coverage</Link> <span className="muted small">— so expiries remind you</span></span></p>
+          {c.products === 0 && (
+            <p style={{ marginTop: '.6rem' }}>
+              <Button variant="ghost" loading={demoBusy} onClick={loadDemo}>Load demo data to explore</Button>
+            </p>
+          )}
+        </Glass>
+      )}
       <div className="two">
         <Glass variants={item}>
           <h2>Coverage ending soonest</h2>
