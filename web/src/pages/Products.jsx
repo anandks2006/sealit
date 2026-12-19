@@ -98,7 +98,8 @@ export function Products() {
 }
 
 function AddForm({ onDone }) {
-  const [f, setF] = useState({ name: '', brand: '', model: '', location: '' })
+  const { data: cats } = useFetch('categories/')
+  const [f, setF] = useState({ name: '', brand: '', model: '', location: '', category_id: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const go = async (e) => {
@@ -113,6 +114,10 @@ function AddForm({ onDone }) {
         <label>Brand<input value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /></label>
         <label>Model<input value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} /></label>
         <label>Where is it? (room / box / shelf)<input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder="e.g. Study shelf, Box 3" /></label>
+        <label>Category<select value={f.category_id || ''} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
+          <option value="">— None —</option>
+          {(cats?.results || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select></label>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       <Button type="submit" loading={busy}>Save product</Button>
@@ -121,11 +126,12 @@ function AddForm({ onDone }) {
 }
 
 function EditDetails({ data, onSaved }) {
+  const { data: cats } = useFetch('categories/')
   const [open, setOpen] = useState(false)
   const [f, setF] = useState(null)
   const [err, setErr] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const start = () => { setF({ name: data.name, brand: data.brand || '', model: data.model || '', location: data.location || '', manual_url: data.manual_url || '', support_url: data.support_url || '' }); setOpen(true) }
+  const start = () => { setF({ name: data.name, brand: data.brand || '', model: data.model || '', location: data.location || '', category_id: data.category_id ?? '', manual_url: data.manual_url || '', support_url: data.support_url || '' }); setOpen(true) }
   const save = async (e) => { e.preventDefault(); setErr(''); try { await api(`products/${data.id}/`, f); setOpen(false); onSaved() } catch (x) { setErr(x.message) } }
   if (!open) return <Button variant="ghost" onClick={start}>Edit details and links</Button>
   return (
@@ -134,11 +140,59 @@ function EditDetails({ data, onSaved }) {
       <label>Brand<input value={f.brand} onChange={set('brand')} /></label>
       <label>Model<input value={f.model} onChange={set('model')} /></label>
       <label>Where is it? (room / box / shelf)<input value={f.location} onChange={set('location')} placeholder="e.g. Study shelf, Box 3" /></label>
+      <label>Category<select value={f.category_id ?? ''} onChange={set('category_id')}>
+        <option value="">— None —</option>
+        {(cats?.results || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
       <label>Manual link<input type="url" value={f.manual_url} onChange={set('manual_url')} placeholder="https://…" /></label>
       <label>Support link<input type="url" value={f.support_url} onChange={set('support_url')} placeholder="https://…" /></label>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="row-actions"><Button type="submit">Save</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>
+  )
+}
+
+function SpecsCard({ data, onChanged }) {
+  const { data: fieldsData } = useFetch(data.category_id ? `categories/${data.category_id}/fields/` : 'categories/')
+  const [vals, setVals] = useState(() => Object.fromEntries((data.attributes || []).map((a) => [a.field_id, a.value])))
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+  if (!data.category_id) return null
+  const fields = fieldsData?.results || []
+  if (!fields.length) return null
+  const save = async (e) => {
+    e.preventDefault(); setErr(''); setMsg('')
+    try {
+      await api(`products/${data.id}/`, { attributes: fields.map((fl) => ({ field_id: fl.id, value: vals[fl.id] ?? '' })) })
+      setMsg('Specs saved.')
+      onChanged()
+    } catch (x) { setErr(x.message) }
+  }
+  return (
+    <Glass variants={item} style={{ marginTop: '1rem' }}>
+      <h2>Specs</h2>
+      <form onSubmit={save}>
+        {fields.map((fl) => (
+          <label key={fl.id}>{fl.name}{fl.required ? ' *' : ''}
+            {fl.field_type === 'SELECT' ? (
+              <select value={vals[fl.id] || ''} onChange={(e) => setVals({ ...vals, [fl.id]: e.target.value })}>
+                <option value="">—</option>
+                {(fl.options || []).map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            ) : fl.field_type === 'DATE' ? (
+              <input type="date" value={vals[fl.id] || ''} onChange={(e) => setVals({ ...vals, [fl.id]: e.target.value })} />
+            ) : fl.field_type === 'NUMBER' ? (
+              <input type="number" step="any" value={vals[fl.id] ?? ''} onChange={(e) => setVals({ ...vals, [fl.id]: e.target.value })} />
+            ) : (
+              <input value={vals[fl.id] || ''} onChange={(e) => setVals({ ...vals, [fl.id]: e.target.value })} />
+            )}
+          </label>
+        ))}
+        {err && <p className="err">{err}</p>}
+        {msg && <p className="muted small">{msg}</p>}
+        <Button type="submit" variant="ghost">Save specs</Button>
+      </form>
+    </Glass>
   )
 }
 
@@ -342,6 +396,7 @@ export function ProductDetail() {
           {data.cost.other_currency_entries > 0 && <p className="muted small">{data.cost.other_currency_entries} repair cost(s) in another currency are not included.</p>}
         </Glass>
       )}
+      <SpecsCard data={data} onChanged={() => setRev((r) => r + 1)} />
       <PhotoGallery data={data} onChanged={() => setRev((r) => r + 1)} />
       <Maintenance id={data.id} />
       <ResalePack id={data.id} />

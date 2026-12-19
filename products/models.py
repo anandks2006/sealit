@@ -170,6 +170,67 @@ class ProductPhoto(models.Model):
         return self.caption or f"Photo {self.pk} of {self.product}"
 
 
+class ProductAttribute(models.Model):
+    """One custom-field value on a product, typed per its CategoryField."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="attributes")
+    field = models.ForeignKey(
+        "catalog.CategoryField", on_delete=models.CASCADE, related_name="attributes"
+    )
+    value_text = models.CharField(max_length=500, blank=True)
+    value_number = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    value_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["product", "field"], name="uniq_product_field_value")
+        ]
+
+    def __str__(self):
+        return f"{self.field.name}={self.display_value}"
+
+    @property
+    def display_value(self):
+        if self.field.field_type == "NUMBER" and self.value_number is not None:
+            return str(self.value_number)
+        if self.field.field_type == "DATE" and self.value_date is not None:
+            return self.value_date.isoformat()
+        return self.value_text
+
+    def set_value(self, raw):
+        """Coerce + validate a raw input per the field type. Raises ValueError
+        with a user-facing message on mismatch. Clears typed slots first."""
+        from decimal import Decimal, InvalidOperation
+
+        from django.core.exceptions import ValidationError as _VE  # noqa: F401
+
+        self.value_text = ""
+        self.value_number = None
+        self.value_date = None
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            return
+        ftype = self.field.field_type
+        if ftype == "NUMBER":
+            try:
+                self.value_number = Decimal(str(raw))
+            except InvalidOperation:
+                raise ValueError(f"“{self.field.name}” must be a number.")
+        elif ftype == "DATE":
+            from datetime import datetime
+
+            try:
+                self.value_date = datetime.strptime(str(raw)[:10], "%Y-%m-%d").date()
+            except ValueError:
+                raise ValueError(f"“{self.field.name}” must be a date (YYYY-MM-DD).")
+        elif ftype == "SELECT":
+            value = str(raw).strip()
+            if self.field.options and value not in self.field.options:
+                raise ValueError(f"“{self.field.name}” must be one of: {', '.join(self.field.options)}.")
+            self.value_text = value[:500]
+        else:
+            self.value_text = str(raw).strip()[:500]
+
+
 class ProductEvent(models.Model):
     """Generic lifecycle events that do not belong to purchase/warranty/
     service/ownership models (PRD 5.15)."""

@@ -14,7 +14,8 @@ from accounts.models import User
 from evidence.services import create_evidence
 from notifications.models import Notification
 from ownership.models import OwnershipEvent, OwnershipEventType
-from products.models import Product
+from catalog.models import CategoryField, ProductCategory
+from products.models import Product, ProductPhoto
 from purchases.models import Purchase, PurchaseItem
 from servicing.models import ServiceRecord
 from sharing.models import PassportShare, ShareLink
@@ -51,6 +52,9 @@ class IsolationSweep(TestCase):
             create_evidence(cls.alice, title=SECRET, evidence_type="PURCHASE_INVOICE", source_type="PASTED_TEXT", raw_text=SECRET + " total 5", uploads=[])
         cls.link, cls.raw = ShareLink.create_for(product=p, owner=cls.alice, permissions=["identity"])
         cls.share = PassportShare.objects.create(product=p, owner=cls.alice, recipient_email="someone@else.com", permissions=["identity"])
+        cls.photo = ProductPhoto.objects.create(product=p, image=SimpleUploadedFile("iso.png", PNG, content_type="image/png"))
+        cls.category = ProductCategory.objects.create(name="IsoCategory")
+        CategoryField.objects.create(category=cls.category, name="IsoField", field_type="TEXT")
 
     def routes(self):
         out = []
@@ -75,6 +79,9 @@ class IsolationSweep(TestCase):
         path = re.sub(r"<int:aid>", str(attachment or 1), path)
         path = re.sub(r"<str:action>", "accept", path)
         path = re.sub(r"<str:token>", self.raw, path)
+        path = re.sub(r"<int:photoid>", str(self.photo.pk), path)
+        path = re.sub(r"<int:category_id>", str(self.category.pk), path)
+        path = re.sub(r"<int:[a-z_]+>", "1", path)  # any future int converters: hit the real route, never the SPA fallthrough
         return "/" + path
 
     def test_anonymous_gets_401_on_private_routes(self):

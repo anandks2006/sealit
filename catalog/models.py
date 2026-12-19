@@ -34,6 +34,34 @@ class ProductCategory(models.Model):
         super().save(*args, **kwargs)
 
 
+class CategoryField(models.Model):
+    """A custom spec field defined for a category (e.g. Watches → Movement,
+    Case size; Cameras → Sensor, Mount). Staff-defined, shared schema."""
+
+    class FieldType(models.TextChoices):
+        TEXT = "TEXT", "Text"
+        NUMBER = "NUMBER", "Number"
+        DATE = "DATE", "Date"
+        SELECT = "SELECT", "Choice list"
+
+    category = models.ForeignKey(ProductCategory, on_delete=models.CASCADE, related_name="fields")
+    name = models.CharField(max_length=80)
+    field_type = models.CharField(max_length=10, choices=FieldType.choices, default=FieldType.TEXT)
+    options = models.JSONField(default=list, blank=True, help_text="Allowed values for SELECT fields")
+    required = models.BooleanField(default=False)
+    sort_order = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["category", "name"], name="uniq_category_field_name")
+        ]
+
+    def __str__(self):
+        return f"{self.category.name} · {self.name}"
+
+
 def seed_categories():
     """Idempotent seeding of the initial configurable category list (PRD 4.3)."""
     created = []

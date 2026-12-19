@@ -8,6 +8,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -43,7 +44,53 @@ def body(request):
 
 
 def user_json(u):
-    return {"email": u.email, "name": u.display_name or u.email.split("@")[0]}
+    return {"email": u.email, "name": u.display_name or u.email.split("@")[0], "is_staff": bool(u.is_staff)}
+
+
+@api
+@require_GET
+def categories_list(request):
+    from catalog.models import ProductCategory
+
+    return JsonResponse({"results": [
+        {"id": c.pk, "name": c.name} for c in ProductCategory.objects.order_by("name")]})
+
+
+@api
+def category_fields(request, category_id):
+    from catalog.models import CategoryField, ProductCategory
+
+    category = ProductCategory.objects.filter(pk=category_id).first()
+    if not category:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if request.method == "POST":
+        if not request.user.is_staff:
+            return JsonResponse({"error": "Only staff can define category fields."}, status=403)
+        d = body(request)
+        name = str(d.get("name", "")).strip()[:80]
+        ftype = d.get("field_type") or "TEXT"
+        if not name:
+            return JsonResponse({"error": "Field name is required."}, status=400)
+        if ftype not in CategoryField.FieldType.values:
+            return JsonResponse({"error": "Invalid field type."}, status=400)
+        options = [str(o).strip()[:80] for o in (d.get("options") or []) if str(o).strip()]
+        if ftype == "SELECT" and not options:
+            return JsonResponse({"error": "Choice fields need at least one option."}, status=400)
+        from django.db import IntegrityError, transaction
+
+        try:
+            # Inner savepoint: a duplicate name must not poison the outer transaction.
+            with transaction.atomic():
+                field = CategoryField.objects.create(
+                    category=category, name=name, field_type=ftype, options=options,
+                    required=bool(d.get("required")))
+        except IntegrityError:
+            return JsonResponse({"error": "A field with that name already exists in this category."}, status=400)
+        return JsonResponse({"id": field.pk, "name": field.name, "field_type": field.field_type,
+                             "options": field.options, "required": field.required}, status=201)
+    return JsonResponse({"results": [
+        {"id": f.pk, "name": f.name, "field_type": f.field_type, "options": f.options, "required": f.required}
+        for f in category.fields.all()]})
 
 
 def warranty_json(w, today):
@@ -178,8 +225,15 @@ def products(request):
         name = str(d.get("name", "")).strip()[:200]
         if not name:
             return JsonResponse({"error": "Name is required."}, status=400)
+        category = None
+        if d.get("category_id") not in (None, "", 0, "0"):
+            from catalog.models import ProductCategory
+
+            category = ProductCategory.objects.filter(pk=d.get("category_id")).first()
+            if category is None:
+                return JsonResponse({"error": "Unknown category."}, status=400)
         p = Product.objects.create(owner=request.user, name=name, brand=str(d.get("brand", "")).strip()[:120],
-                                   model=str(d.get("model", "")).strip()[:120],
+                                   model=str(d.get("model", "")).strip()[:120], category=category,
                                    location=str(d.get("location", "")).strip()[:120])
         from audit.services import log_action
 
@@ -190,6 +244,7 @@ def products(request):
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(brand__icontains=q) | Q(model__icontains=q)
                        | Q(location__icontains=q)
+                       | Q(attributes__value_text__icontains=q)
                        | Q(identifiers__identifier_value__icontains=q)).distinct()
     qs = qs.select_related("category").prefetch_related("warranties")[:200]
     return JsonResponse({"results": [product_json(p) for p in qs]})
@@ -369,7 +424,51 @@ def product_detail(request, pk):
                     setattr(p, field, _http_url(d[field]))
         except ValueError as exc:
             return JsonResponse({"error": str(exc)}, status=400)
-        p.save()
+        try:
+            with transaction.atomic():
+                if "category_id" in d:
+                    from catalog.models import ProductCategory
+                    from products.models import ProductAttribute
+
+                    if d.get("category_id") in (None, "", 0, "0"):
+                        new_category = None
+                    else:
+                        new_category = ProductCategory.objects.filter(pk=d.get("category_id")).first()
+                        if new_category is None:
+                            raise ValueError("Unknown category.")
+                    old_category_id = p.category_id
+                    p.category = new_category
+                    if new_category is not None and new_category.pk != old_category_id:
+                        # Drop values belonging to the old category's schema.
+                        ProductAttribute.objects.filter(product=p).exclude(field__category=new_category).delete()
+                    elif new_category is None and old_category_id:
+                        ProductAttribute.objects.filter(product=p).delete()
+                if "attributes" in d:
+                    from catalog.models import CategoryField
+                    from products.models import ProductAttribute
+
+                    raw_attrs = d["attributes"]
+                    if isinstance(raw_attrs, dict):
+                        pairs = list(raw_attrs.items())
+                    else:
+                        pairs = [(i.get("field_id"), i.get("value")) for i in (raw_attrs or []) if isinstance(i, dict)]
+                    for fid, val in pairs:
+                        field = CategoryField.objects.filter(pk=fid, category=p.category).first() if p.category_id else None
+                        if field is None:
+                            raise ValueError("Unknown custom field for this category.")
+                        if val is None or (isinstance(val, str) and not val.strip()):
+                            ProductAttribute.objects.filter(product=p, field=field).delete()
+                            continue
+                        attr, _created = ProductAttribute.objects.get_or_create(product=p, field=field)
+                        attr.set_value(val)
+                        attr.save()
+                    if p.category_id:
+                        for reqf in p.category.fields.filter(required=True):
+                            if not ProductAttribute.objects.filter(product=p, field=reqf).exists():
+                                raise ValueError(f"“{reqf.name}” is required for this category.")
+                p.save()
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
     elif request.method != "GET":
         return JsonResponse({"error": "Method not allowed"}, status=405)
     today = timezone.localdate()
@@ -382,6 +481,9 @@ def product_detail(request, pk):
         "warranties": [warranty_json(w, today) for w in p.warranties.all() if not w.cancelled],
         "missing": p.missing_information(),
         "health_detail": __import__("products.services", fromlist=["product_health"]).product_health(p),
+        "category_id": p.category_id,
+        "attributes": [{"field_id": a.field_id, "name": a.field.name, "type": a.field.field_type,
+                        "value": a.display_value} for a in p.attributes.select_related("field").all()],
         "photo_url": f"/api/products/{p.pk}/photo/" if p.image else None,
         "photos": [{"id": ph.pk, "caption": ph.caption, "created_at": ph.created_at,
                     "url": f"/api/products/{p.pk}/photos/{ph.pk}/"} for ph in p.photos.all()],

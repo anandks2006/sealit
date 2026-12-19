@@ -224,6 +224,93 @@ class ProductTests(TestCase):
         self.assertEqual(drill.location, "Garage shelf")
         self.assertEqual(drill.identifiers.first().identifier_value, "DRILL-1")
 
+    def test_custom_fields_lifecycle(self):
+        import json as _json
+
+        from catalog.models import CategoryField, ProductCategory
+
+        from .models import ProductAttribute
+
+        category = ProductCategory.objects.create(name="Watches")
+        # non-staff cannot define fields
+        r = self.client.post(f"/api/categories/{category.pk}/fields/",
+                             _json.dumps({"name": "Movement", "field_type": "SELECT", "options": ["Automatic"]}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        # staff can
+        self.user.is_staff = True
+        self.user.save(update_fields=["is_staff"])
+        r = self.client.post(f"/api/categories/{category.pk}/fields/",
+                             _json.dumps({"name": "Movement", "field_type": "SELECT",
+                                          "options": ["Automatic", "Quartz"], "required": True}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        movement_id = r.json()["id"]
+        r = self.client.post(f"/api/categories/{category.pk}/fields/",
+                             _json.dumps({"name": "Case size", "field_type": "NUMBER"}),
+                             content_type="application/json")
+        case_id = r.json()["id"]
+        # duplicate field name rejected cleanly
+        r = self.client.post(f"/api/categories/{category.pk}/fields/",
+                             _json.dumps({"name": "Movement", "field_type": "TEXT"}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+        # product created in the category
+        r = self.client.post("/api/products/", _json.dumps({"name": "FieldWatch", "category_id": category.pk}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        product = Product.objects.get(owner=self.user, name="FieldWatch")
+        self.assertEqual(product.category_id, category.pk)
+
+        def patch(attrs):
+            return self.client.post(f"/api/products/{product.pk}/",
+                                    _json.dumps({"attributes": attrs}), content_type="application/json")
+
+        # required field missing -> 400, and nothing persisted (atomic)
+        r = patch([{"field_id": case_id, "value": "40"}])
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("required", r.json()["error"])
+        self.assertEqual(ProductAttribute.objects.filter(product=product).count(), 0)
+
+        # valid values persist typed
+        r = patch([{"field_id": movement_id, "value": "Automatic"}, {"field_id": case_id, "value": "40.5"}])
+        self.assertEqual(r.status_code, 200, r.content)
+        detail = r.json()
+        values = {a["field_id"]: a["value"] for a in detail["attributes"]}
+        self.assertEqual(values[movement_id], "Automatic")
+        self.assertEqual(float(values[case_id]), 40.5)
+
+        # invalid number later in payload rolls back the earlier valid change
+        r = patch([{"field_id": movement_id, "value": "Quartz"}, {"field_id": case_id, "value": "abc"}])
+        self.assertEqual(r.status_code, 400, r.content)
+        product.refresh_from_db()
+        self.assertEqual(ProductAttribute.objects.get(product=product, field_id=movement_id).display_value, "Automatic")
+
+        # invalid select option rejected
+        r = patch([{"field_id": movement_id, "value": "Solar"}])
+        self.assertEqual(r.status_code, 400)
+
+        # attribute text is searchable
+        hits = self.client.get("/api/products/?q=Automatic").json()["results"]
+        self.assertIn(product.pk, [p["id"] for p in hits])
+
+        # clearing an optional value removes the row
+        r = patch([{"field_id": case_id, "value": ""}])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(ProductAttribute.objects.filter(product=product, field_id=case_id).exists())
+
+        # switching category drops old-schema values
+        other_cat = ProductCategory.objects.create(name="Cameras")
+        r = self.client.post(f"/api/products/{product.pk}/", _json.dumps({"category_id": other_cat.pk}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["category_id"], other_cat.pk)
+        self.assertEqual(ProductAttribute.objects.filter(product=product).count(), 0)
+        # fields list for a category with none defined is empty, not an error
+        self.assertEqual(self.client.get(f"/api/categories/{other_cat.pk}/fields/").json()["results"], [])
+        self.assertEqual(CategoryField.objects.filter(category=other_cat).count(), 0)
+
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")
         p2 = Product.objects.create(owner=self.user, name="B")

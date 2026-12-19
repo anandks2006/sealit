@@ -6,7 +6,7 @@ Run the full suite (Django test runner, in-memory test DB):
 python manage.py test
 ```
 
-## Coverage by area (227 tests at last full run)
+## Coverage by area (233 tests at last full run)
 - **accounts**: registration/login/logout/profile, duplicate email, delete-account confirmation, ZIP export contents.
 - **catalog**: idempotent category seeding, slug generation.
 - **products**: manual creation without invoice/serial, identical models as separate records, multiple identifiers + duplicate warnings, archive-preserves-history, cross-user 404s (detail/edit/photo), serial search.

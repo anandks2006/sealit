@@ -10,6 +10,8 @@ urlpatterns = [
     path("register/", views.register_view),
     path("password-reset/", views.password_reset_request),
     path("password-reset/confirm/", views.password_reset_confirm),
+    path("categories/", views.categories_list),
+    path("categories/<int:category_id>/fields/", views.category_fields),
     # dashboard + products
     path("today/", views.today),
     path("products/", views.products),

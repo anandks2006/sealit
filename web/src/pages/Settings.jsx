@@ -148,6 +148,55 @@ function PushCard() {
   )
 }
 
+function CategoryFields() {
+  const { data: cats } = useFetch('categories/')
+  const [catId, setCatId] = useState('')
+  const [rev, setRev] = useState(0)
+  const [f, setF] = useState({ name: '', field_type: 'TEXT', options: '', required: false })
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+  const effectiveId = catId || cats?.results?.[0]?.id || ''
+  const { data: fieldsData } = useFetch(`categories/${effectiveId || 0}/fields/?r=${rev}`)
+  const add = async (e) => {
+    e.preventDefault(); setErr(''); setMsg('')
+    try {
+      await api(`categories/${effectiveId}/fields/`, {
+        name: f.name, field_type: f.field_type, required: f.required,
+        options: f.field_type === 'SELECT' ? f.options.split(',').map((s) => s.trim()).filter(Boolean) : [],
+      })
+      setF({ name: '', field_type: 'TEXT', options: '', required: false })
+      setMsg('Field added.')
+      setRev((x) => x + 1)
+    } catch (x) { setErr(x.message) }
+  }
+  return (
+    <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <h3>Category custom fields</h3>
+      <p className="muted small">Define spec fields shown on every product in a category (e.g. Watches → Movement, Case size). Staff only; values are typed (text, number, date or choice list) and required fields must be filled in the product&apos;s Specs card.</p>
+      <label>Category<select value={effectiveId} onChange={(e) => setCatId(e.target.value)}>
+        {(cats?.results || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
+      {(fieldsData?.results || []).map((fl) => (
+        <div key={fl.id} className="row simple"><div><b>{fl.name}</b><small>{fl.field_type}{fl.required ? ' · required' : ''}{fl.options?.length ? ` · ${fl.options.join(', ')}` : ''}</small></div></div>
+      ))}
+      {fieldsData && fieldsData.results.length === 0 && <p className="muted small">No custom fields yet for this category.</p>}
+      <form onSubmit={add}>
+        <label>Field name<input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Case size" /></label>
+        <label>Type<select value={f.field_type} onChange={(e) => setF({ ...f, field_type: e.target.value })}>
+          <option value="TEXT">Text</option><option value="NUMBER">Number</option><option value="DATE">Date</option><option value="SELECT">Choice list</option>
+        </select></label>
+        {f.field_type === 'SELECT' && (
+          <label>Options (comma separated)<input value={f.options} onChange={(e) => setF({ ...f, options: e.target.value })} placeholder="Automatic, Quartz, Hand-wound" /></label>
+        )}
+        <label className="check"><input type="checkbox" checked={f.required} onChange={(e) => setF({ ...f, required: e.target.checked })} /> Required</label>
+        <Button type="submit">Add field</Button>
+      </form>
+      {msg && <p className="ok-msg">{msg}</p>}
+      {err && <p className="err">{err}</p>}
+    </Glass>
+  )
+}
+
 export default function Settings({ user, onDeleted }) {
   const { data, error } = useFetch('profile/')
   const [f, setF] = useState(null)
@@ -199,6 +248,7 @@ export default function Settings({ user, onDeleted }) {
       <Household />
       <ApiTokens />
       <PushCard />
+      {user?.is_staff && <CategoryFields />}
       <Calendar />
       <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3>Profile</h3>
