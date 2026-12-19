@@ -65,6 +65,8 @@ def product_json(p):
         "id": p.pk, "name": p.name, "brand": p.brand, "model": p.model,
         "category": p.category.name if p.category_id else None,
         "status": p.current_status, "location": p.location,
+        "lent_to": p.lent_to, "lent_at": p.lent_at, "lent_return_due": p.lent_return_due,
+        "is_lent": p.is_lent, "loan_overdue": p.loan_overdue,
         "health": product_health(p)["score"],
         "warranty": warranty_json(w, timezone.localdate()) if w else None,
     }
@@ -186,6 +188,41 @@ def product_identifier_add(request, pk):
     ident.save()
     return JsonResponse({"id": ident.pk, "type": ident.get_identifier_type_display(), "value": ident.identifier_value,
                          "duplicate_warning": duplicate}, status=201)
+
+
+@api
+@require_POST
+def product_lend(request, pk, action="lend"):
+    """Lending register: lend (to, optional due date) or return a product."""
+    from audit.services import log_action
+
+    p = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not p:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if p.is_archived:
+        return JsonResponse({"error": "Archived products can't be lent."}, status=400)
+    if action == "lend":
+        if p.is_lent:
+            return JsonResponse({"error": f"Already lent to {p.lent_to} — mark it returned first."}, status=400)
+        to = str(body(request).get("to", "")).strip()[:120]
+        if not to:
+            return JsonResponse({"error": "Say who you're lending it to."}, status=400)
+        p.lent_to = to
+        p.lent_at = timezone.localdate()
+        p.lent_return_due = _parse_date(body(request).get("return_due"))
+        p.save(update_fields=["lent_to", "lent_at", "lent_return_due", "updated_at"])
+        log_action(request.user, "product.lend", p, {"to": to})
+    elif action == "return":
+        p.lent_to = ""
+        p.lent_at = None
+        p.lent_return_due = None
+        p.save(update_fields=["lent_to", "lent_at", "lent_return_due", "updated_at"])
+        log_action(request.user, "product.return", p)
+    else:
+        return JsonResponse({"error": "Unknown action."}, status=400)
+    return JsonResponse({"ok": True, "lent_to": p.lent_to, "lent_at": p.lent_at,
+                         "lent_return_due": p.lent_return_due, "is_lent": p.is_lent,
+                         "loan_overdue": p.loan_overdue})
 
 
 @api

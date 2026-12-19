@@ -46,6 +46,8 @@ EMAIL_TYPES = (
     Notification.Type.MAINTENANCE,
     Notification.Type.RETURN_WINDOW,
     Notification.Type.CLAIM_FOLLOWUP,
+    Notification.Type.LENT,
+    Notification.Type.REGISTRATION,
     Notification.Type.CUSTOM,
 )
 
@@ -146,6 +148,20 @@ def generate_reminders(user=None):
                 current_user, Notification.Type.MAINTENANCE, f"{task.title}: {task.product.name}",
                 f"Due {task.next_due}. Mark it done on the product page to schedule the next one.",
                 related=task, dedup_key=f"maintenance:{task.pk}:{task.next_due}",
+            )
+            created += int(was_created)
+        # Lent items coming due / overdue (deduped per product+due date).
+        for product in current_user.products.filter(
+            lent_return_due__isnull=False, lent_return_due__lte=today + timedelta(days=RETURN_REMINDER_DAYS)
+        ).exclude(lent_to="").exclude(current_status="ARCHIVED"):
+            overdue = product.lent_return_due < today
+            _n, was_created = notify(
+                current_user, Notification.Type.LENT,
+                f"{'Overdue return' if overdue else 'Return due'}: {product.name}",
+                f"\"{product.name}\" is lent to {product.lent_to}"
+                + (f", due back {product.lent_return_due} ({(today - product.lent_return_due).days} day(s) overdue)."
+                   if overdue else f", due back {product.lent_return_due}."),
+                related=product, dedup_key=f"lent:{product.pk}:{product.lent_return_due}:{product.lent_to}",
             )
             created += int(was_created)
         from warranties.models import WarrantyClaim

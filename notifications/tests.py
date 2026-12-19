@@ -63,6 +63,17 @@ class ReminderTests(TestCase):
         self.assertEqual(reminder.notification_type, Notification.Type.MAINTENANCE)
         self.assertEqual(reminder.due_date, self.today + timedelta(days=7))
 
+    def test_lent_item_reminder_deduped(self):
+        self.product.lent_to = "Rahul"
+        self.product.lent_at = self.today
+        self.product.lent_return_due = self.today + timedelta(days=2)
+        self.product.save()
+        first = generate_reminders(self.user)
+        self.assertGreaterEqual(first, 1)
+        self.assertEqual(Notification.objects.filter(user=self.user, notification_type=Notification.Type.LENT).count(), 1)
+        generate_reminders(self.user)
+        self.assertEqual(Notification.objects.filter(user=self.user, notification_type=Notification.Type.LENT).count(), 1)
+
     def test_other_users_not_notified(self):
         other = User.objects.create_user(email="bob@example.com", password="x" * 12)
         Warranty.objects.create(product=self.product, provider="Maker",

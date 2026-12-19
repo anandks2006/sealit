@@ -41,6 +41,9 @@ class Product(models.Model):
     manufacturer = models.CharField(max_length=120, blank=True)
     model_number = models.CharField(max_length=120, blank=True)
     location = models.CharField(max_length=120, blank=True, help_text="Where it lives: room, box or shelf")
+    lent_to = models.CharField(max_length=120, blank=True, help_text="Person currently borrowing this product, if lent out")
+    lent_at = models.DateField(null=True, blank=True)
+    lent_return_due = models.DateField(null=True, blank=True)
     manual_url = models.URLField(max_length=500, blank=True)
     support_url = models.URLField(max_length=500, blank=True)
     description = models.TextField(blank=True)
@@ -67,6 +70,14 @@ class Product(models.Model):
         if self.brand:
             label = f"{self.brand} {label}"
         return label
+
+    @property
+    def is_lent(self):
+        return bool(self.lent_to)
+
+    @property
+    def loan_overdue(self):
+        return bool(self.lent_return_due and self.lent_return_due < timezone.localdate())
 
     @property
     def is_archived(self):

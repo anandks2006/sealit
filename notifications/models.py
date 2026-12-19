@@ -9,6 +9,8 @@ class Notification(models.Model):
         MAINTENANCE = "MAINTENANCE", "Maintenance reminder"
         RETURN_WINDOW = "RETURN_WINDOW", "Return window closing"
         CLAIM_FOLLOWUP = "CLAIM_FOLLOWUP", "Warranty claim follow-up"
+        LENT = "LENT", "Item lent out"
+        REGISTRATION = "REGISTRATION", "Warranty registration deadline"
         EVIDENCE_REVIEW = "EVIDENCE_REVIEW", "Evidence awaiting review"
         CUSTOM = "CUSTOM", "Reminder"
 

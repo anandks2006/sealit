@@ -103,6 +103,31 @@ class ProductTests(TestCase):
         self.assertEqual(moved.status_code, 200, moved.content)
         self.assertEqual(moved.json()["location"], "Hall cupboard")
 
+    def test_lend_and_return_lifecycle(self):
+        import json
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        product = Product.objects.create(owner=self.user, name="Drill")
+        r = self.client.post(f"/api/products/{product.pk}/lend/",
+                             json.dumps({"to": "Rahul", "return_due": str(timezone.localdate() + timedelta(days=7))}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["is_lent"])
+        # double-lend refused
+        again = self.client.post(f"/api/products/{product.pk}/lend/", json.dumps({"to": "Sam"}),
+                                 content_type="application/json")
+        self.assertEqual(again.status_code, 400)
+        # other user cannot lend/return it
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(f"/api/products/{product.pk}/return/", {},
+                                          content_type="application/json").status_code, 404)
+        self.client.force_login(self.user)
+        back = self.client.post(f"/api/products/{product.pk}/return/", {}, content_type="application/json")
+        self.assertEqual(back.status_code, 200)
+        self.assertFalse(back.json()["is_lent"])
+
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")
         p2 = Product.objects.create(owner=self.user, name="B")

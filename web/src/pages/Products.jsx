@@ -36,7 +36,7 @@ export function Products() {
             <Glass key={p.id} variants={item} className="card-link">
               <Link to={`/products/${p.id}`} className="row simple">
                 <span className="avatar">{p.name[0]}</span>
-                <div><b>{p.name}</b><small>{[p.brand, p.model].filter(Boolean).join(' · ') || p.category || 'Product'}{p.health != null ? ` · Health ${p.health}` : ''}</small></div>
+                <div><b>{p.name}</b><small>{[p.brand, p.model].filter(Boolean).join(' · ') || p.category || 'Product'}{p.health != null ? ` · Health ${p.health}` : ''}{p.is_lent ? ` · Lent to ${p.lent_to}` : ''}</small></div>
                 {p.warranty ? <Meter meter={p.warranty.meter} /> : <span className="muted small">No warranty recorded</span>}
               </Link>
             </Glass>
@@ -158,6 +158,39 @@ export function HealthRing({ score }) {
   )
 }
 
+function LendingCard({ data, onDone }) {
+  const [to, setTo] = useState('')
+  const [due, setDue] = useState('')
+  const [err, setErr] = useState('')
+  const lend = async (e) => {
+    e.preventDefault(); setErr('')
+    try { await api(`products/${data.id}/lend/`, { to, return_due: due || null }); onDone() }
+    catch (x) { setErr(x.message) }
+  }
+  return (
+    <Glass variants={item} style={{ marginTop: '1rem' }}>
+      <h2>Lending</h2>
+      {data.is_lent ? (
+        <>
+          <p>Lent to <b>{data.lent_to}</b>{data.lent_at ? ` since ${data.lent_at}` : ''}
+            {data.lent_return_due && <> · due back {data.lent_return_due} {data.loan_overdue && <span className="pill bad">overdue</span>}</>}
+          </p>
+          <Button onClick={async () => { await api(`products/${data.id}/return/`, {}); onDone() }}>Mark returned</Button>
+        </>
+      ) : (
+        <form onSubmit={lend}>
+          <div className="two">
+            <label>Lent to<input required value={to} onChange={(e) => setTo(e.target.value)} placeholder="e.g. Rahul" /></label>
+            <label>Return due (optional)<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          </div>
+          {err && <p className="err">{err}</p>}
+          <Button type="submit">Lend it</Button>
+        </form>
+      )}
+    </Glass>
+  )
+}
+
 export function ProductDetail() {
   const { id } = useParams()
   const nav = useNavigate()
@@ -211,6 +244,7 @@ export function ProductDetail() {
       )}
       <Maintenance id={data.id} />
       <ResalePack id={data.id} />
+      <LendingCard data={data} onDone={() => setRev((r) => r + 1)} />
       <Glass variants={item} style={{ marginTop: '1rem' }}>
         <h2>Warranty claim kit</h2>
         <p className="muted small">One-tap packet for the provider: claim letter + invoice + warranty + service history + supporting documents.</p>
