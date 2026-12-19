@@ -1520,7 +1520,10 @@ def gmail_status(request):
         "is_staff": request.user.is_staff,
         "app_client_id": client_id if request.user.is_staff else "",
         "connection": ({"status": connection.status, "email": connection.email_address,
-                        "connected_at": connection.connected_at, "last_sync_at": connection.last_sync_at}
+                        "connected_at": connection.connected_at, "last_sync_at": connection.last_sync_at,
+                        "auto_import_enabled": connection.auto_import_enabled,
+                        "auto_import_query": connection.auto_import_query,
+                        "last_auto_import_at": connection.last_auto_import_at}
                        if connection else None),
     })
 
@@ -1570,6 +1573,27 @@ def _gmail_payload_or_error(request):
         connection.save(update_fields=["encrypted_credentials"])
         payload = refreshed
     return connection, payload, None
+
+
+@api
+@require_POST
+def gmail_auto_import_config(request):
+    """Save the user's autopilot settings (saved search + on/off)."""
+    from audit.services import log_action
+
+    connection = _gmail_connection(request)
+    if not connection:
+        return JsonResponse({"error": "Connect Gmail first, then enable autopilot."}, status=400)
+    d = body(request)
+    connection.auto_import_enabled = bool(d.get("enabled"))
+    query = str(d.get("query", "")).strip()
+    if query:
+        connection.auto_import_query = query[:300]
+    connection.save(update_fields=["auto_import_enabled", "auto_import_query"])
+    log_action(request.user, "gmail.auto_import_config", connection,
+               {"enabled": connection.auto_import_enabled})
+    return JsonResponse({"ok": True, "enabled": connection.auto_import_enabled,
+                         "query": connection.auto_import_query})
 
 
 @api

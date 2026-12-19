@@ -151,3 +151,54 @@ class GmailAttachmentTests(TestCase):
         self.assertIn("Thanks", item.raw_text)  # HTML-only body is kept as text
         _, created_again = import_message(self.user, self.conn, fetch_message({}, "m1"))
         self.assertFalse(created_again)
+
+
+class AutoImportTests(TestCase):
+    def setUp(self):
+        from unittest import mock
+
+        from .crypto import encrypt_credentials
+        from .models import GmailConnection
+
+        self.mock = mock
+        self.user = User.objects.create_user(email="auto@x.com", password="x" * 12)
+        self.conn = GmailConnection.objects.create(
+            user=self.user, email_address="auto@x.com", status=GmailConnection.Status.CONNECTED,
+            encrypted_credentials=encrypt_credentials(
+                {"token": "t", "refresh_token": "r", "token_uri": "https://oauth2.googleapis.com/token",
+                 "client_id": "cid", "client_secret": "sec", "scopes": []}),
+            auto_import_enabled=True, auto_import_query='invoice')
+        self.message = {"id": "auto-1", "subject": "Your invoice", "from": "shop@x.com",
+                        "snippet": "", "body_text": "Invoice INV-AUTO total 10", "attachments": []}
+
+    def test_sweep_imports_once_then_dedupes(self):
+        from .gmail_service import run_auto_import
+
+        with self.mock.patch("integrations.gmail_service.list_messages", return_value=[self.message]) as mocked:
+            first = run_auto_import(self.conn)
+            self.assertEqual(first["imported"], 1)
+            second = run_auto_import(self.conn)
+            self.assertEqual(second["imported"], 0)
+            self.assertEqual(second["skipped"], 1)
+            self.assertTrue(mocked.called)
+
+    def test_disabled_sweep_is_noop(self):
+        from .gmail_service import run_auto_import
+
+        self.conn.auto_import_enabled = False
+        self.conn.save(update_fields=["auto_import_enabled"])
+        with self.mock.patch("integrations.gmail_service.list_messages") as mocked:
+            result = run_auto_import(self.conn)
+        self.assertEqual(result["reason"], "disabled")
+        mocked.assert_not_called()
+
+    def test_api_config_save(self):
+        import json
+
+        self.assertEqual(self.client.login(email="auto@x.com", password="x" * 12), True)
+        r = self.client.post("/api/gmail/auto-import/", json.dumps({"enabled": True, "query": "receipt2026"}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.conn.refresh_from_db()
+        self.assertTrue(self.conn.auto_import_enabled)
+        self.assertEqual(self.conn.auto_import_query, "receipt2026")

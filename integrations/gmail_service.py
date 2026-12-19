@@ -294,6 +294,55 @@ def _email_text(message):
     return "\n".join(lines + [text]) if lines else text
 
 
+def run_auto_import(connection, limit=25):
+    """Sweep: import NEW messages matching the connection's saved search
+    into the Evidence Inbox. Returns {imported, skipped, error?}.
+
+    Deduped by EmailImport uniqueness + attachment checksums (import_message),
+    so re-running is safe. Items land as RECEIVED evidence — a human still
+    reviews/confirms everything (no auto-confirmation, ever).
+    """
+    from django.utils import timezone
+
+    from audit.services import log_action
+
+    from .crypto import decrypt_credentials, encrypt_credentials
+    from .models import GmailConnection
+
+    if not connection.auto_import_enabled:
+        return {"imported": 0, "skipped": 0, "reason": "disabled"}
+    if connection.status != GmailConnection.Status.CONNECTED or not connection.encrypted_credentials:
+        return {"imported": 0, "skipped": 0, "reason": "not connected"}
+    payload = decrypt_credentials(connection.encrypted_credentials)
+    if not payload:
+        connection.status = GmailConnection.Status.EXPIRED
+        connection.save(update_fields=["status"])
+        return {"imported": 0, "skipped": 0, "reason": "credentials unreadable"}
+    try:
+        refreshed, was_refreshed = refresh_payload(payload)
+    except Exception:
+        connection.status = GmailConnection.Status.EXPIRED
+        connection.save(update_fields=["status"])
+        return {"imported": 0, "skipped": 0, "reason": "refresh failed (expired/revoked)"}
+    if was_refreshed:
+        connection.encrypted_credentials = encrypt_credentials(refreshed)
+        payload = refreshed
+    try:
+        messages = list_messages(payload, query=connection.auto_import_query, max_results=limit)
+    except Exception:
+        return {"imported": 0, "skipped": 0, "reason": "list failed"}
+    imported = skipped = 0
+    for message in messages:
+        _item, created = import_message(connection.user, connection, message)
+        imported += int(created)
+        skipped += int(not created)
+    connection.last_auto_import_at = timezone.now()
+    connection.last_sync_at = connection.last_auto_import_at
+    connection.save(update_fields=["encrypted_credentials", "last_auto_import_at", "last_sync_at"])
+    log_action(connection.user, "gmail.auto_import", connection, {"imported": imported, "skipped": skipped})
+    return {"imported": imported, "skipped": skipped, "reason": ""}
+
+
 def import_message(user, connection, message):
     """Import one normalised message into the Evidence Inbox (idempotent).
 

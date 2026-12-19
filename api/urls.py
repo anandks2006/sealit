@@ -71,6 +71,7 @@ urlpatterns = [
     path("gmail/disconnect/", views.gmail_disconnect),
     path("gmail/messages/", views.gmail_messages),
     path("gmail/import/", views.gmail_import),
+    path("gmail/auto-import/", views.gmail_auto_import_config),
     # notifications + account
     path("notifications/", views.notifications),
     path("notifications/<int:pk>/read/", views.notification_mark_read),

@@ -98,6 +98,12 @@ export default function Gmail() {
       </Glass>
 
       <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+        <h3>Autopilot — receipts import themselves</h3>
+        <p className="muted small">Save a Gmail search and Sealit sweeps it on a schedule (server command <code>gmail_auto_import</code>): new matches land in your Evidence Inbox automatically — still needing your review before anything is confirmed.</p>
+        <AutoForm connection={data.connection} onSaved={refresh} />
+      </Glass>
+
+      <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3>One-time setup (staff, ~5 minutes)</h3>
         <ol style={{ marginLeft: '1.2rem' }}>
           <li>Create/select a project and <a href={`${CONSOLE}/apis/library/gmail.googleapis.com`} target="_blank" rel="noreferrer">enable the Gmail API</a>.</li>
@@ -117,6 +123,30 @@ export default function Gmail() {
         )}
       </Glass>
     </>
+  )
+}
+
+function AutoForm({ connection, onSaved }) {
+  const [enabled, setEnabled] = useState(null)
+  const [query, setQuery] = useState(null)
+  const [msg, setMsg] = useState('')
+  const effEnabled = enabled ?? !!connection?.auto_import_enabled
+  const effQuery = query ?? connection?.auto_import_query ?? 'invoice OR receipt OR "order confirmation"'
+  const save = async () => {
+    try {
+      const r = await api('gmail/auto-import/', { enabled: effEnabled, query: effQuery })
+      setMsg(r.enabled ? 'Autopilot on — new matching mail will be swept into your inbox.' : 'Autopilot off.')
+      onSaved()
+    } catch (e) { setMsg(e.message) }
+  }
+  return (
+    <div>
+      <label>Gmail search query<input value={effQuery} onChange={(e) => setQuery(e.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={effEnabled} onChange={(e) => setEnabled(e.target.checked)} /> Enable autopilot sweeps</label>
+      {connection?.last_auto_import_at && <p className="muted small">Last sweep: {new Date(connection.last_auto_import_at).toLocaleString()}</p>}
+      {msg && <p className="muted small">{msg}</p>}
+      <Button onClick={save}>Save autopilot settings</Button>
+    </div>
   )
 }
 

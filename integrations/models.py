@@ -57,6 +57,14 @@ class GmailConnection(models.Model):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.DISCONNECTED, db_index=True)
     connected_at = models.DateTimeField(null=True, blank=True)
     last_sync_at = models.DateTimeField(null=True, blank=True)
+    # Autopilot: scheduled sweep imports NEW matching mail into the Evidence
+    # Inbox only (never auto-confirmed — human review still required).
+    auto_import_enabled = models.BooleanField(default=False)
+    auto_import_query = models.CharField(
+        max_length=300, blank=True,
+        default='invoice OR receipt OR "order confirmation"',
+    )
+    last_auto_import_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"Gmail({self.email_address or self.user.email}) [{self.status}]"
