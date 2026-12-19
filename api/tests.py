@@ -342,6 +342,10 @@ class ApiPortedModulesTests(TestCase):
         bad = Client().post("/api/evidence/", {"raw_text": "x"}, HTTP_AUTHORIZATION="Bearer nope")
         self.assertEqual(bad.status_code, 401)
 
+        # another user cannot revoke it
+        other = Client(); other.login(username="n@x.com", password="pw-Aa1!xyz")
+        self.assertEqual(other.post(f"/api/tokens/{token_id}/revoke/", {}, content_type="application/json").status_code, 404)
+
         # revoke -> token dead immediately
         self.assertEqual(self.c.post(f"/api/tokens/{token_id}/revoke/", {}, content_type="application/json").status_code, 200)
         dead = Client().post("/api/evidence/", {"raw_text": "x"}, HTTP_AUTHORIZATION=f"Bearer {raw}")
@@ -358,6 +362,28 @@ class ApiPortedModulesTests(TestCase):
         detail = self.c.get(f"/api/evidence/{created.json()['id']}/").json()
         self.assertIsNotNone(detail["suggested_purchase"])
         self.assertEqual(detail["suggested_purchase"]["matched_by"], "invoice_number")
+
+    def test_process_all_drains_received_queue(self):
+        from django.test import override_settings
+
+        from evidence.models import EvidenceItem
+        from evidence.services import create_evidence
+
+        create_evidence(self.u, title="q1", raw_text="Invoice A total 5")
+        create_evidence(self.u, title="q2", raw_text="Invoice B total 6")
+        create_evidence(self.other, title="not mine", raw_text="Invoice C total 7")
+        r = self.c.post("/api/evidence/process-all/", {}, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["processed"], 2)
+        self.assertEqual(EvidenceItem.objects.filter(owner=self.u, processing_status="NEEDS_REVIEW").count(), 2)
+        # other user's item untouched
+        self.assertTrue(EvidenceItem.objects.filter(owner=self.other, processing_status="RECEIVED").exists())
+
+        # async mode: counts as queued, worker would drain later
+        create_evidence(self.u, title="q3", raw_text="Invoice D total 8")
+        with override_settings(SEALIT_OCR_ASYNC=True):
+            r = self.c.post("/api/evidence/process-all/", {}, content_type="application/json")
+        self.assertEqual(r.json()["queued"], 1)
 
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},

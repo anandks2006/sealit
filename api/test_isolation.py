@@ -98,6 +98,8 @@ class IsolationSweep(TestCase):
                 continue
             if "delete-account" in route or "logout" in route or "password" in route or "set-password" in route:
                 continue  # acts on Bob himself
+            if route.endswith("tokens/<int:pk>/revoke/"):
+                continue  # Bob's own token (created by the POST /api/tokens/ sweep step above) revokes fine; foreign-token revoke 404 is asserted in the token lifecycle test
             for m in ("get", "post"):
                 url = self.fill(route)
                 r = bob.get(url) if m == "get" else bob.post(url, "{}", content_type="application/json")

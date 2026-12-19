@@ -1130,6 +1130,44 @@ def insurance_snapshot_csv(request):
     return response
 
 
+@api
+@require_POST
+def evidence_process_all(request):
+    """Batch-trigger OCR for every RECEIVED item (gallery-sweep flow).
+
+    Sync mode processes inline (bounded by limit); async mode just leaves
+    them queued for the worker and reports the count.
+    """
+    from evidence.models import EvidenceItem
+
+    try:
+        limit = max(1, min(100, int(body(request).get("limit") or 20)))
+    except (TypeError, ValueError):
+        limit = 20
+    waiting = list(
+        EvidenceItem.objects.filter(owner=request.user, processing_status="RECEIVED")
+        .order_by("created_at")[:limit]
+    )
+    if settings.SEALIT_OCR_ASYNC:
+        return JsonResponse({"queued": len(waiting), "processed": 0, "needs_review": 0, "failed": 0})
+    from ocr_engine.pipeline import process_evidence_item
+
+    needs_review = failed = 0
+    for item in waiting:
+        try:
+            process_evidence_item(item)
+        except Exception:
+            failed += 1
+            continue
+        item.refresh_from_db(fields=["processing_status"])
+        if item.processing_status == "NEEDS_REVIEW":
+            needs_review += 1
+        elif item.processing_status == "FAILED":
+            failed += 1
+    return JsonResponse({"queued": 0, "processed": len(waiting),
+                         "needs_review": needs_review, "failed": failed})
+
+
 # ------------------------------------------------------------------ shelfie --
 
 @api

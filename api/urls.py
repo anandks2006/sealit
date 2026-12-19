@@ -47,6 +47,7 @@ urlpatterns = [
     # evidence
     path("evidence/share/", views.evidence_share),
     path("evidence/", views.evidence_list),
+    path("evidence/process-all/", views.evidence_process_all),
     path("evidence/<int:pk>/", views.evidence_detail),
     path("evidence/<int:pk>/files/<int:aid>/", views.evidence_file),
     path("evidence/<int:pk>/process/", views.evidence_process),

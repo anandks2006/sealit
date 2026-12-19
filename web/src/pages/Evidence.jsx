@@ -9,13 +9,26 @@ const Chip = ({ s, children }) => <span className={`pill ${STATUS[s] || 'info'}`
 
 export function Evidence() {
   const [status, setStatus] = useState('')
-  const { data, error } = useFetch(`evidence/?status=${status}`)
+  const [rev, setRev] = useState(0)
+  const [processing, setProcessing] = useState(false)
+  const { data, error } = useFetch(`evidence/?status=${status}&r=${rev}`)
+  const processAll = async () => {
+    setProcessing(true)
+    try { await api('evidence/process-all/', {}); setRev((r) => r + 1) }
+    catch (e) { alert(e.message) }
+    setProcessing(false)
+  }
   const tabs = [['', 'All'], ['NEEDS_REVIEW', 'To review'], ['ACCEPTED', 'Accepted'], ['FAILED', 'Failed']]
   return (
     <>
       <div className="head row-between">
         <h1>Receipts</h1>
-        <Link to="/evidence/new"><Button>Scan or upload</Button></Link>
+        <span>
+          {data?.counts?.RECEIVED > 0 && (
+            <Button variant="ghost" loading={processing} onClick={processAll}>Process all waiting ({data.counts.RECEIVED})</Button>
+          )}{' '}
+          <Link to="/evidence/new"><Button>Scan or upload</Button></Link>
+        </span>
       </div>
       <div className="chips" role="tablist">
         {tabs.map(([v, l]) => (
