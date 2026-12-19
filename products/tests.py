@@ -88,6 +88,21 @@ class ProductTests(TestCase):
         self.assertEqual(data["health"], 100)
         self.assertEqual(data["health_detail"]["missing"], [])
 
+    def test_location_field_create_search_and_update(self):
+        import json
+
+        r = self.client.post("/api/products/", json.dumps({"name": "Drill", "location": "Garage shelf 2"}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["location"], "Garage shelf 2")
+        found = self.client.get("/api/products/", {"q": "Garage shelf"}).json()["results"]
+        self.assertEqual([p["name"] for p in found], ["Drill"])
+        pid = r.json()["id"]
+        moved = self.client.post(f"/api/products/{pid}/", json.dumps({"location": "Hall cupboard"}),
+                                 content_type="application/json")
+        self.assertEqual(moved.status_code, 200, moved.content)
+        self.assertEqual(moved.json()["location"], "Hall cupboard")
+
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")
         p2 = Product.objects.create(owner=self.user, name="B")

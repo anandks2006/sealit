@@ -45,7 +45,7 @@ export function Products() {
 }
 
 function AddForm({ onDone }) {
-  const [f, setF] = useState({ name: '', brand: '', model: '' })
+  const [f, setF] = useState({ name: '', brand: '', model: '', location: '' })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const go = async (e) => {
@@ -59,6 +59,7 @@ function AddForm({ onDone }) {
         <label>Name<input required autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label>Brand<input value={f.brand} onChange={(e) => setF({ ...f, brand: e.target.value })} /></label>
         <label>Model<input value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} /></label>
+        <label>Where is it? (room / box / shelf)<input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} placeholder="e.g. Study shelf, Box 3" /></label>
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       <Button type="submit" loading={busy}>Save product</Button>
@@ -71,7 +72,7 @@ function EditDetails({ data, onSaved }) {
   const [f, setF] = useState(null)
   const [err, setErr] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const start = () => { setF({ name: data.name, brand: data.brand || '', model: data.model || '', manual_url: data.manual_url || '', support_url: data.support_url || '' }); setOpen(true) }
+  const start = () => { setF({ name: data.name, brand: data.brand || '', model: data.model || '', location: data.location || '', manual_url: data.manual_url || '', support_url: data.support_url || '' }); setOpen(true) }
   const save = async (e) => { e.preventDefault(); setErr(''); try { await api(`products/${data.id}/`, f); setOpen(false); onSaved() } catch (x) { setErr(x.message) } }
   if (!open) return <Button variant="ghost" onClick={start}>Edit details and links</Button>
   return (
@@ -79,6 +80,7 @@ function EditDetails({ data, onSaved }) {
       <label>Name<input required value={f.name} onChange={set('name')} /></label>
       <label>Brand<input value={f.brand} onChange={set('brand')} /></label>
       <label>Model<input value={f.model} onChange={set('model')} /></label>
+      <label>Where is it? (room / box / shelf)<input value={f.location} onChange={set('location')} placeholder="e.g. Study shelf, Box 3" /></label>
       <label>Manual link<input type="url" value={f.manual_url} onChange={set('manual_url')} placeholder="https://…" /></label>
       <label>Support link<input type="url" value={f.support_url} onChange={set('support_url')} placeholder="https://…" /></label>
       {err && <p className="err" role="alert">{err}</p>}
@@ -182,6 +184,7 @@ export function ProductDetail() {
           <h2>Details</h2>
           {data.identifiers.map((i) => <div key={i.value} className="kv"><span>{i.type}</span><b>{i.value}</b></div>)}
           {data.acquired && <div className="kv"><span>Acquired</span><b>{data.acquired}</b></div>}
+          {data.location && <div className="kv"><span>Location</span><b>{data.location}</b></div>}
           {data.missing.map((m) => <p key={m} className="hint">△ {m}</p>)}
           {data.health_detail?.missing.map((m) => <p key={m.key} className="hint">+{m.points} health · {m.label}</p>)}
           {data.manual_url && <a className="classic" href={data.manual_url} target="_blank" rel="noopener noreferrer">Manual →</a>}

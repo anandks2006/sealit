@@ -40,6 +40,7 @@ class Product(models.Model):
     model = models.CharField(max_length=120, blank=True)
     manufacturer = models.CharField(max_length=120, blank=True)
     model_number = models.CharField(max_length=120, blank=True)
+    location = models.CharField(max_length=120, blank=True, help_text="Where it lives: room, box or shelf")
     manual_url = models.URLField(max_length=500, blank=True)
     support_url = models.URLField(max_length=500, blank=True)
     description = models.TextField(blank=True)

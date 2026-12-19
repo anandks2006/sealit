@@ -63,7 +63,7 @@ def product_json(p):
     return {
         "id": p.pk, "name": p.name, "brand": p.brand, "model": p.model,
         "category": p.category.name if p.category_id else None,
-        "status": p.current_status,
+        "status": p.current_status, "location": p.location,
         "health": product_health(p)["score"],
         "warranty": warranty_json(w, timezone.localdate()) if w else None,
     }
@@ -147,7 +147,8 @@ def products(request):
         if not name:
             return JsonResponse({"error": "Name is required."}, status=400)
         p = Product.objects.create(owner=request.user, name=name, brand=str(d.get("brand", "")).strip()[:120],
-                                   model=str(d.get("model", "")).strip()[:120])
+                                   model=str(d.get("model", "")).strip()[:120],
+                                   location=str(d.get("location", "")).strip()[:120])
         from audit.services import log_action
 
         log_action(request.user, "product.create", p)
@@ -156,6 +157,7 @@ def products(request):
     qs = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(brand__icontains=q) | Q(model__icontains=q)
+                       | Q(location__icontains=q)
                        | Q(identifiers__identifier_value__icontains=q)).distinct()
     qs = qs.select_related("category").prefetch_related("warranties")[:200]
     return JsonResponse({"results": [product_json(p) for p in qs]})
@@ -222,7 +224,7 @@ def product_detail(request, pk):
     if request.method in ("PATCH", "POST"):  # POST too: the SPA's api() helper only does GET/POST
         d = body(request)
         try:
-            for field, limit in (("name", 200), ("brand", 120), ("model", 120)):
+            for field, limit in (("name", 200), ("brand", 120), ("model", 120), ("location", 120)):
                 if field in d:
                     value = str(d[field]).strip()[:limit]
                     if field == "name" and not value:
@@ -949,6 +951,7 @@ def _passport_json(product, permissions=None):
     if allow("identity"):
         data["product"] = {"id": product.pk, "name": product.name, "brand": product.brand, "model": product.model,
                            "manufacturer": product.manufacturer, "model_number": product.model_number,
+                           "location": product.location,
                            "category": product.category.name if product.category_id else None,
                            "status": product.get_current_status_display(), "description": product.description,
                            "photo_url": f"/api/products/{product.pk}/photo/" if product.image else None}
