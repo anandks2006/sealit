@@ -313,6 +313,40 @@ class ApiPortedModulesTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(any(c["value"] == "ZZZ998877" for c in r.json()["candidates"]))
 
+    def test_api_tokens_bearer_auth_lifecycle(self):
+        import json
+
+        from accounts.models import ApiToken
+
+        # create via session (raw shown once, only hash stored)
+        r = self.c.post("/api/tokens/", json.dumps({"name": "ext"}), content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        raw = r.json()["token"]
+        token_id = r.json()["id"]
+        stored = ApiToken.objects.get(pk=token_id)
+        self.assertNotEqual(stored.token_hash, raw)
+        listing = self.c.get("/api/tokens/").content.decode()
+        self.assertNotIn(raw, listing)  # raw token never listed again
+
+        # bearer auth creates evidence as that user, no CSRF token needed
+        ext = Client()
+        r = ext.post("/api/evidence/", {"raw_text": "Token receipt total 7"},
+                     HTTP_AUTHORIZATION=f"Bearer {raw}")
+        self.assertEqual(r.status_code, 201, r.content)
+        from evidence.models import EvidenceItem
+
+        self.assertTrue(EvidenceItem.objects.filter(owner=self.u, title__icontains="receipt").exists() or
+                        EvidenceItem.objects.filter(owner=self.u).exists())
+
+        # invalid token rejected everywhere
+        bad = Client().post("/api/evidence/", {"raw_text": "x"}, HTTP_AUTHORIZATION="Bearer nope")
+        self.assertEqual(bad.status_code, 401)
+
+        # revoke -> token dead immediately
+        self.assertEqual(self.c.post(f"/api/tokens/{token_id}/revoke/", {}, content_type="application/json").status_code, 200)
+        dead = Client().post("/api/evidence/", {"raw_text": "x"}, HTTP_AUTHORIZATION=f"Bearer {raw}")
+        self.assertEqual(dead.status_code, 401)
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")

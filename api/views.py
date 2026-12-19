@@ -1712,6 +1712,37 @@ def notification_mark_all_read(request):
     return JsonResponse({"ok": True})
 
 
+# --------------------------------------------------------------- api tokens --
+
+@api
+def tokens(request):
+    from accounts.models import ApiToken
+    from audit.services import log_action
+
+    if request.method == "POST":
+        d = body(request)
+        token, raw = ApiToken.create_for(request.user, str(d.get("name", ""))[:80])
+        log_action(request.user, "auth.token_create", token)
+        return JsonResponse({"id": token.pk, "name": token.name, "token": raw,
+                             "masked": token.masked, "created_at": token.created_at}, status=201)
+    return JsonResponse({"results": [
+        {"id": t.pk, "name": t.name, "masked": t.masked, "created_at": t.created_at,
+         "last_used_at": t.last_used_at} for t in request.user.api_tokens.all()]})
+
+
+@api
+@require_POST
+def token_revoke(request, pk):
+    from audit.services import log_action
+
+    token = request.user.api_tokens.filter(pk=pk).first()
+    if not token:
+        return JsonResponse({"error": "Not found"}, status=404)
+    token.delete()
+    log_action(request.user, "auth.token_revoke", token)
+    return JsonResponse({"ok": True})
+
+
 # ------------------------------------------------------------------ account --
 
 @api

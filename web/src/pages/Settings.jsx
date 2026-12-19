@@ -54,6 +54,46 @@ function Calendar() {
   )
 }
 
+function ApiTokens() {
+  const { data, error } = useFetch('tokens/')
+  const [rev, setRev] = useState(0)
+  const [name, setName] = useState('')
+  const [raw, setRaw] = useState('')
+  const [err, setErr] = useState('')
+  const create = async (e) => {
+    e.preventDefault(); setErr('')
+    try {
+      const r = await api('tokens/', { name: name || 'Browser extension' })
+      setRaw(r.token); setName(''); setRev((x) => x + 1)
+    } catch (x) { setErr(x.message) }
+  }
+  return (
+    <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <h3>API tokens</h3>
+      <p className="muted small">For the Sealit browser extension and scripts. Tokens act as you — keep them secret, revoke anytime. Shown once at creation.</p>
+      <form onSubmit={create}>
+        <label>Token name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Browser extension" /></label>
+        <Button type="submit">Create token</Button>
+      </form>
+      {raw && (
+        <div style={{ marginTop: '.7rem' }}>
+          <label>New token — copy it now<input readOnly value={raw} onClick={(e) => e.target.select()} /></label>
+          <p className="muted small">It won't be shown again.</p>
+        </div>
+      )}
+      {err && <p className="err">{err}</p>}
+      {error && <p className="err">{error.message}</p>}
+      {data && data.results.map((t) => (
+        <div key={t.id} className="row simple">
+          <div><b>{t.name || 'Unnamed token'}</b><small>{t.masked} · created {String(t.created_at).slice(0, 10)}{t.last_used_at ? ` · last used ${String(t.last_used_at).slice(0, 10)}` : ' · never used'}</small></div>
+          <Button variant="ghost" onClick={async () => { await api(`tokens/${t.id}/revoke/`, {}); setRev((x) => x + 1) }}>Revoke</Button>
+        </div>
+      ))}
+      {data && data.results.length === 0 && <p className="muted small">No tokens yet.</p>}
+    </Glass>
+  )
+}
+
 export default function Settings({ user, onDeleted }) {
   const { data, error } = useFetch('profile/')
   const [f, setF] = useState(null)
@@ -103,6 +143,7 @@ export default function Settings({ user, onDeleted }) {
       {err && <p className="err">{err}</p>}
 
       <Household />
+      <ApiTokens />
       <Calendar />
       <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3>Profile</h3>

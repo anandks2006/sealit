@@ -1,3 +1,6 @@
+import hashlib
+import secrets
+
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
@@ -94,3 +97,35 @@ class HouseholdMember(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["owner", "member"], name="uniq_household_pair"),
                        models.CheckConstraint(condition=~models.Q(owner=models.F("member")), name="household_not_self")]
+
+
+class ApiToken(models.Model):
+    """Personal API tokens for the browser extension and scripts.
+
+    Only the SHA-256 hash is stored; the raw token is shown once at
+    creation. Revoking deletes the row (immediate).
+    """
+
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="api_tokens")
+    name = models.CharField(max_length=80, blank=True)
+    token_hash = models.CharField(max_length=64, unique=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name or f"Token {self.pk}"
+
+    @classmethod
+    def create_for(cls, user, name=""):
+        raw = secrets.token_urlsafe(32)
+        token = cls.objects.create(
+            user=user, name=(name or "")[:80],
+            token_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest())
+        return token, raw
+
+    @property
+    def masked(self):
+        return self.token_hash[:6] + "…"

@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { width: 320px; font-family: system-ui, sans-serif; padding: 12px; background: #101613; color: #e8efec; }
+    h1 { font-size: 15px; margin: 0 0 4px; }
+    p { font-size: 12px; color: #9db3a8; margin: 0 0 10px; }
+    label { display: block; font-size: 12px; margin: 8px 0 4px; color: #9db3a8; }
+    input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #35504a; background: #1a2420; color: #e8efec; }
+    button { width: 100%; margin-top: 12px; padding: 10px; border: 0; border-radius: 8px; background: #2fbf9b; color: #06281f; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { font-size: 12px; margin-top: 8px; min-height: 16px; }
+    .err { color: #ff8fa3; } .ok { color: #7ee2b8; }
+  </style>
+</head>
+<body>
+  <h1>Save to Sealit</h1>
+  <p>Sends this page's text to your Evidence Inbox (you review it there).</p>
+  <label>Sealit URL<input id="base" placeholder="https://your-sealit.example" /></label>
+  <label>API token<input id="token" type="password" placeholder="From Sealit → Settings → API tokens" /></label>
+  <button id="save">Save this page</button>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
