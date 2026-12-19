@@ -225,6 +225,21 @@ class ApiPortedModulesTests(TestCase):
     def test_demo_seed_requires_auth(self):
         self.assertEqual(Client().post("/api/demo-seed/", {}, content_type="application/json").status_code, 401)
 
+    def test_labels_pdf_sheet(self):
+        import io
+
+        from pypdf import PdfReader
+
+        r = self.c.get(f"/api/labels.pdf?ids={self.p.pk}")
+        self.assertEqual(r.status_code, 200, r.content if hasattr(r, "content") else "")
+        body = b"".join(r.streaming_content)
+        self.assertTrue(body.startswith(b"%PDF"))
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(body)).pages)
+        self.assertIn("Camera", text)
+        # another user's product id yields no labels -> 400, never their label
+        bad = self.c.get("/api/labels.pdf?ids=99999")
+        self.assertEqual(bad.status_code, 400)
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")

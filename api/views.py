@@ -1032,6 +1032,24 @@ def passport_pdf(request, pk):
     return FileResponse(buffer, as_attachment=True, filename=f"sealit-passport-{pk}.pdf", content_type="application/pdf")
 
 
+@api
+@require_GET
+def labels_pdf(request):
+    """Printable QR label sheet for the user's products (all, or ?ids=1,2)."""
+    from passports.labels import generate_labels_pdf
+
+    qs = Product.objects.filter(owner=request.user).exclude(current_status=ProductStatus.ARCHIVED)
+    if request.GET.get("ids"):
+        wanted = [int(x) for x in request.GET["ids"].split(",") if x.strip().isdigit()]
+        qs = qs.filter(pk__in=wanted)
+        if not qs.exists():
+            return JsonResponse({"error": "None of those products are yours (or none selected)."}, status=400)
+    pairs = [(p, request.build_absolute_uri(f"/products/{p.pk}/passport"))
+             for p in qs.order_by("name").prefetch_related("identifiers")]
+    buffer = generate_labels_pdf(pairs)
+    return FileResponse(buffer, as_attachment=True, filename="sealit-labels.pdf", content_type="application/pdf")
+
+
 # ------------------------------------------------------- insurance snapshot --
 
 @api

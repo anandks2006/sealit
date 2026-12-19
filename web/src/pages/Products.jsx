@@ -13,7 +13,10 @@ export function Products() {
     <>
       <div className="head row-between">
         <h1>Products</h1>
-        <Button onClick={() => setOpen((o) => !o)}>{open ? 'Close' : 'Add product'}</Button>
+        <span>
+          <a className="btn ghost" href="/api/labels.pdf"><span className="btn-in">Print labels</span></a>{' '}
+          <Button onClick={() => setOpen((o) => !o)}>{open ? 'Close' : 'Add product'}</Button>
+        </span>
       </div>
       <AnimatePresence initial={false}>
         {open && <AddForm onDone={() => { setOpen(false); setRev((r) => r + 1) }} />}
@@ -190,7 +193,8 @@ export function ProductDetail() {
           {data.manual_url && <a className="classic" href={data.manual_url} target="_blank" rel="noopener noreferrer">Manual →</a>}
           {data.support_url && <a className="classic" href={data.support_url} target="_blank" rel="noopener noreferrer">Support →</a>}
           {!data.manual_url && <a className="classic" href={`https://www.google.com/search?q=${encodeURIComponent(`${data.brand || ''} ${data.model || data.name} manual pdf`.trim())}`} target="_blank" rel="noopener noreferrer">Find the manual online →</a>}
-          <Link className="classic" to={`/products/${data.id}/passport`}>Open digital passport →</Link>
+          <Link className="classic" to={`/products/${data.id}/passport`}>Open digital passport →</Link>{' '}
+          <a className="classic" href={`/api/labels.pdf?ids=${data.id}`}>Print QR label →</a>
           <EditDetails data={data} onSaved={() => setRev((r) => r + 1)} />
         </Glass>
       </div>
