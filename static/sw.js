@@ -44,3 +44,23 @@ self.addEventListener('fetch', function (event) {
   }
   /* All other requests (pages, private files): network-only, no caching. */
 });
+
+/* Web Push: show notification + open on click. */
+self.addEventListener('push', function (event) {
+  var data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil(self.registration.showNotification(data.title || 'Sealit', {
+    body: data.body || '',
+    icon: '/static/icons/icon-192.png',
+    badge: '/static/icons/icon-192.png',
+    data: { url: data.url || '/notifications' }
+  }));
+});
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var url = (event.notification.data && event.notification.data.url) || '/';
+  event.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (wins) {
+    for (var i = 0; i < wins.length; i++) { if (wins[i].url.includes(url) && 'focus' in wins[i]) return wins[i].focus(); }
+    return clients.openWindow(url);
+  }));
+});

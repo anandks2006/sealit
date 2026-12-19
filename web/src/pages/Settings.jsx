@@ -94,6 +94,60 @@ function ApiTokens() {
   )
 }
 
+function urlB64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const raw = window.atob(base64)
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)))
+}
+
+function PushCard() {
+  const { data } = useFetch('push/status/')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (!data) return null
+  if (!data.enabled) {
+    return (
+      <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+        <h3>Phone notifications</h3>
+        <p className="muted small">Web Push isn't configured on this server (SEALIT_VAPID_* keys). Email and in-app reminders still work.</p>
+      </Glass>
+    )
+  }
+  const enable = async () => {
+    setBusy(true); setMsg('')
+    try {
+      const perm = await Notification.requestPermission()
+      if (perm !== 'granted') { setMsg('Permission denied — enable notifications for Sealit in your browser settings.'); return }
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(data.public_key) })
+      await api('push/subscribe/', { subscription: sub.toJSON() })
+      setMsg('Push notifications on for this device.')
+      window.location.reload()
+    } catch (e) { setMsg(e.message) }
+    setBusy(false)
+  }
+  const disable = async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      if (sub) { await api('push/unsubscribe/', { endpoint: sub.endpoint }); await sub.unsubscribe() }
+      setMsg('Push notifications off on this device.')
+      window.location.reload()
+    } catch (e) { setMsg(e.message) }
+  }
+  return (
+    <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+      <h3>Phone notifications</h3>
+      <p className="muted small">{data.subscribed ? 'This device receives push reminders (warranty, returns, lending, maintenance).' : 'Get warranty, return-window and lending reminders as phone notifications.'}</p>
+      {msg && <p className="muted small">{msg}</p>}
+      {data.subscribed
+        ? <Button variant="ghost" loading={busy} onClick={disable}>Disable on this device</Button>
+        : <Button loading={busy} onClick={enable}>Enable notifications</Button>}
+    </Glass>
+  )
+}
+
 export default function Settings({ user, onDeleted }) {
   const { data, error } = useFetch('profile/')
   const [f, setF] = useState(null)
@@ -144,6 +198,7 @@ export default function Settings({ user, onDeleted }) {
 
       <Household />
       <ApiTokens />
+      <PushCard />
       <Calendar />
       <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
         <h3>Profile</h3>

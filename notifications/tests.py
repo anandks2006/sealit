@@ -74,6 +74,14 @@ class ReminderTests(TestCase):
         generate_reminders(self.user)
         self.assertEqual(Notification.objects.filter(user=self.user, notification_type=Notification.Type.LENT).count(), 1)
 
+    def test_user_created_reminder_api(self):
+        import json
+
+        self.client.force_login(self.user)
+        r = self.client.post("/api/notifications/", json.dumps({"title": "API reminder"}), content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertTrue(Notification.objects.filter(user=self.user, title="API reminder").exists())
+
     def test_other_users_not_notified(self):
         other = User.objects.create_user(email="bob@example.com", password="x" * 12)
         Warranty.objects.create(product=self.product, provider="Maker",
@@ -144,3 +152,40 @@ class ReturnWindowTests(TestCase):
         titles = list(Notification.objects.filter(user=user, notification_type="RETURN_WINDOW").values_list("title", flat=True))
         self.assertEqual(titles, ["Return window closing: Soon"])
         self.assertEqual(len(mail.outbox), 1)
+
+
+class PushSubscriptionTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(email="push@x.com", password="x" * 12)
+        self.client.force_login(self.user)
+
+    @override_settings(SEALIT_VAPID_PUBLIC_KEY="BTestPublicKey", SEALIT_VAPID_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nFAKE\n-----END PRIVATE KEY-----\n")
+    def test_subscribe_status_and_unsubscribe(self):
+        import json
+
+        subscription = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "pk", "auth": "ak"}}
+        r = self.client.post("/api/push/subscribe/", json.dumps({"subscription": subscription}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        status = self.client.get("/api/push/status/").json()
+        self.assertTrue(status["enabled"])
+        self.assertTrue(status["subscribed"])
+        r = self.client.post("/api/push/unsubscribe/", json.dumps({"endpoint": "https://push.example/abc"}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(self.client.get("/api/push/status/").json()["subscribed"])
+
+    @override_settings(SEALIT_VAPID_PUBLIC_KEY="BTestPublicKey", SEALIT_VAPID_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nFAKE\n-----END PRIVATE KEY-----\n")
+    def test_notify_sends_webpush_to_subscriptions(self):
+        from unittest import mock
+
+        from .models import PushSubscription
+        from .services import notify
+
+        PushSubscription.objects.create(user=self.user, endpoint="https://push.example/x", p256dh="pk", auth="ak")
+        with mock.patch("pywebpush.webpush") as mocked:
+            notify(self.user, Notification.Type.CUSTOM, "Hello push", "Body text", dedup_key="push-test-1")
+        mocked.assert_called_once()
+        info = mocked.call_args.kwargs["subscription_info"]
+        self.assertEqual(info["endpoint"], "https://push.example/x")
+        self.assertEqual(info["keys"]["p256dh"], "pk")

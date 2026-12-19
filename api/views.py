@@ -2053,6 +2053,46 @@ def token_revoke(request, pk):
     return JsonResponse({"ok": True})
 
 
+# --------------------------------------------------------------------- push --
+
+@api
+@require_GET
+def push_status(request):
+    from django.conf import settings as dj_settings
+
+    return JsonResponse({
+        "enabled": bool(getattr(dj_settings, "SEALIT_VAPID_PUBLIC_KEY", "")),
+        "public_key": getattr(dj_settings, "SEALIT_VAPID_PUBLIC_KEY", ""),
+        "subscribed": request.user.push_subscriptions.exists(),
+    })
+
+
+@api
+@require_POST
+def push_subscribe(request):
+    from notifications.models import PushSubscription
+
+    d = body(request)
+    sub = d.get("subscription") or d
+    endpoint = str(sub.get("endpoint") or "")[:1000]
+    keys = (sub.get("keys") or {}) if isinstance(sub, dict) else {}
+    p256dh = str(keys.get("p256dh") or "")[:255]
+    auth = str(keys.get("auth") or "")[:255]
+    if not endpoint.startswith("https://") or not p256dh or not auth:
+        return JsonResponse({"error": "Invalid subscription."}, status=400)
+    PushSubscription.objects.update_or_create(
+        endpoint=endpoint, defaults={"user": request.user, "p256dh": p256dh, "auth": auth})
+    return JsonResponse({"ok": True}, status=201)
+
+
+@api
+@require_POST
+def push_unsubscribe(request):
+    endpoint = str(body(request).get("endpoint") or "")[:1000]
+    request.user.push_subscriptions.filter(endpoint=endpoint).delete()
+    return JsonResponse({"ok": True})
+
+
 # ------------------------------------------------------------------ account --
 
 @api

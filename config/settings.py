@@ -192,6 +192,11 @@ GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", "")
 # Fernet key for stored OAuth credentials. In production set SEALIT_TOKEN_KEY explicitly.
 SEALIT_TOKEN_KEY = env("SEALIT_TOKEN_KEY", "")
 
+# Web Push (VAPID) for browser notifications. Unset = push disabled.
+SEALIT_VAPID_PUBLIC_KEY = env("SEALIT_VAPID_PUBLIC_KEY", "")
+SEALIT_VAPID_PRIVATE_KEY = env("SEALIT_VAPID_PRIVATE_KEY", "")
+SEALIT_VAPID_SUBJECT = env("SEALIT_VAPID_SUBJECT", "mailto:sealit@localhost")
+
 # Reminder email: set EMAIL_HOST (+ credentials) to really deliver; unset = printed to the console.
 EMAIL_HOST = env("EMAIL_HOST", "")
 EMAIL_PORT = int(env("EMAIL_PORT", "587"))

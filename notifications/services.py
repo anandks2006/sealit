@@ -2,6 +2,7 @@
 
 Run via: python manage.py generate_reminders   (schedule with cron/Task Scheduler)
 """
+import json
 import logging
 
 from django.conf import settings
@@ -35,7 +36,58 @@ def notify(user, notification_type, title, message="", related=None, dedup_key="
         return None, False
     if notification.due_date is None or notification.due_date <= timezone.localdate():
         send_notification_email(notification)
+        try:
+            send_webpush(notification)
+        except Exception:
+            logger.exception("Web push failed for notification %s", notification.pk)
     return notification, True
+
+
+def _vapid_private_pem():
+    raw = getattr(settings, "SEALIT_VAPID_PRIVATE_KEY", "") or ""
+    return raw.replace("\\n", "\n") if "\\n" in raw else raw
+
+
+def send_webpush(notification):
+    """Best-effort browser push to all the user's subscriptions.
+
+    No-ops when VAPID keys aren't configured. Dead endpoints (404/410 from
+    the push service) are pruned. Returns deliveries attempted successfully.
+    """
+    public_key = getattr(settings, "SEALIT_VAPID_PUBLIC_KEY", "")
+    private_pem = _vapid_private_pem()
+    if not public_key or not private_pem:
+        return 0
+    try:
+        from pywebpush import WebPushException, webpush
+    except ImportError:
+        return 0
+    sent = 0
+    for sub in notification.user.push_subscriptions.all():
+        try:
+            webpush(
+                subscription_info={
+                    "endpoint": sub.endpoint,
+                    "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                },
+                data=json.dumps({
+                    "title": notification.title,
+                    "body": notification.message or notification.title,
+                    "url": "/notifications",
+                }),
+                vapid_private_key=private_pem,
+                vapid_claims={"sub": getattr(settings, "SEALIT_VAPID_SUBJECT", "mailto:sealit@localhost")},
+                timeout=10,
+            )
+            sent += 1
+        except WebPushException as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status in (404, 410):
+                sub.delete()
+            logger.warning("Web push to %s failed (%s)", sub.pk, status or exc)
+        except Exception:
+            logger.warning("Web push to %s failed", sub.pk, exc_info=True)
+    return sent
 
 
 EMAIL_MAX_ATTEMPTS = 5
