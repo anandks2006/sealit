@@ -385,6 +385,24 @@ class ApiPortedModulesTests(TestCase):
             r = self.c.post("/api/evidence/process-all/", {}, content_type="application/json")
         self.assertEqual(r.json()["queued"], 1)
 
+    def test_wallet_card_pdf(self):
+        import io
+
+        from pypdf import PdfReader
+
+        from products.models import ProductIdentifier
+
+        ProductIdentifier.objects.create(product=self.p, identifier_type="SERIAL", identifier_value="WALLET-9")
+        r = self.c.get(f"/api/products/{self.p.pk}/wallet-card.pdf")
+        self.assertEqual(r.status_code, 200)
+        body = b"".join(r.streaming_content)
+        self.assertTrue(body.startswith(b"%PDF"))
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(body)).pages)
+        self.assertIn("Camera", text)
+        self.assertIn("WALLET-9", text)
+        other = Client(); other.login(username="n@x.com", password="pw-Aa1!xyz")
+        self.assertEqual(other.get(f"/api/products/{self.p.pk}/wallet-card.pdf").status_code, 404)
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")

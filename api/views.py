@@ -1125,6 +1125,20 @@ def evidence_share(request):
 
 @api
 @require_GET
+def wallet_card_pdf(request, pk):
+    from passports.wallet_card import generate_wallet_card_pdf
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    passport_url = request.build_absolute_uri(f"/products/{pk}/passport")
+    buffer = generate_wallet_card_pdf(product, passport_url)
+    return FileResponse(buffer, as_attachment=True, filename=f"sealit-wallet-card-{pk}.pdf",
+                        content_type="application/pdf")
+
+
+@api
+@require_GET
 def passport_data(request, pk):
     product = Product.objects.filter(pk=pk, owner=request.user).first()
     if not product:

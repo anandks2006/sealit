@@ -27,6 +27,7 @@ urlpatterns = [
     path("products/<int:pk>/passport/", views.passport_data),
     path("products/<int:pk>/passport.pdf", views.passport_pdf),
     path("products/<int:pk>/claim-kit.pdf", views.claim_kit_pdf),
+    path("products/<int:pk>/wallet-card.pdf", views.wallet_card_pdf),
     path("labels.pdf", views.labels_pdf),
     path("products/<int:pk>/resale-pack/", views.resale_pack),
     # purchases / warranties / service / ownership

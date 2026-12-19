@@ -246,7 +246,8 @@ export function ProductDetail() {
           {data.support_url && <a className="classic" href={data.support_url} target="_blank" rel="noopener noreferrer">Support →</a>}
           {!data.manual_url && <a className="classic" href={`https://www.google.com/search?q=${encodeURIComponent(`${data.brand || ''} ${data.model || data.name} manual pdf`.trim())}`} target="_blank" rel="noopener noreferrer">Find the manual online →</a>}
           <Link className="classic" to={`/products/${data.id}/passport`}>Open digital passport →</Link>{' '}
-          <a className="classic" href={`/api/labels.pdf?ids=${data.id}`}>Print QR label →</a>
+          <a className="classic" href={`/api/labels.pdf?ids=${data.id}`}>Print QR label →</a>{' '}
+          <a className="classic" href={`/api/products/${data.id}/wallet-card.pdf`}>Wallet card (print) →</a>
           <EditDetails data={data} onSaved={() => setRev((r) => r + 1)} />
         </Glass>
       </div>
