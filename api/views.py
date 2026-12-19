@@ -10,6 +10,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
 from django.db.models import Count, Q
 from django.http import FileResponse, Http404, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
@@ -981,6 +982,44 @@ def _passport_json(product, permissions=None):
         data["ownership"] = [_ownership_row(e) for e in ctx["ownership_events"]]
     data["missing"] = product.missing_information()
     return data
+
+
+@csrf_exempt
+@require_POST
+def evidence_share(request):
+    """PWA share-target endpoint: other apps (gallery, WhatsApp, Gmail…)
+    share a photo/PDF/text straight into the Evidence Inbox.
+
+    CSRF-exempt by necessity (the OS share UI sends no token); protection
+    comes from requiring a logged-in session — the session cookie is
+    SameSite=Lax by default, so cross-site POSTs won't carry it and land
+    on the login redirect instead of creating anything."""
+    from django.core.exceptions import ValidationError
+    from django.http import HttpResponseRedirect
+
+    from audit.services import log_action
+    from evidence.models import EvidenceType, ProcessingStatus, SourceType
+    from evidence.services import create_evidence
+
+    if not request.user.is_authenticated:
+        return HttpResponseRedirect("/")
+    files = request.FILES.getlist("files")
+    text = (request.POST.get("text") or request.POST.get("url") or "").strip()
+    title = (request.POST.get("title") or "").strip()[:255]
+    if not files and not text:
+        return HttpResponseRedirect("/evidence/new")
+    try:
+        item = create_evidence(
+            request.user, title=title or "Shared item", evidence_type=EvidenceType.OTHER,
+            source_type=SourceType.MANUAL_UPLOAD, raw_text=text, uploads=files)
+    except ValidationError:
+        return HttpResponseRedirect("/evidence/new")
+    log_action(request.user, "evidence.share_create", item, {"files": len(files)})
+    if not files and item.processing_status != ProcessingStatus.DUPLICATE:
+        from ocr_engine.pipeline import process_evidence_item
+
+        process_evidence_item(item)  # shared text: extract candidates immediately
+    return HttpResponseRedirect(f"/evidence/{item.pk}")
 
 
 @api

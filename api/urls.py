@@ -43,6 +43,7 @@ urlpatterns = [
     path("ownership/", views.ownership),
     path("ownership/transfers/<int:pk>/<str:action>/", views.ownership_transfer_respond),
     # evidence
+    path("evidence/share/", views.evidence_share),
     path("evidence/", views.evidence_list),
     path("evidence/<int:pk>/", views.evidence_detail),
     path("evidence/<int:pk>/files/<int:aid>/", views.evidence_file),

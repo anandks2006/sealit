@@ -59,6 +59,13 @@ export function Scan() {
   const pick = useRef(null)
   const previews = files.map((f) => (f.type.startsWith('image/') ? URL.createObjectURL(f) : null))
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)))
+  // Shared text arriving via ?text= (share targets / links): drop it into the paste box ready to submit.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const shared = params.get('text') || params.get('url')
+    if (shared) { setText(shared); setPaste(true) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const add = (fl) => setFiles((cur) => [...cur, ...Array.from(fl)])
   const submit = async () => {

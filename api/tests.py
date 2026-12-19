@@ -240,6 +240,30 @@ class ApiPortedModulesTests(TestCase):
         bad = self.c.get("/api/labels.pdf?ids=99999")
         self.assertEqual(bad.status_code, 400)
 
+    def test_share_target_text_and_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from evidence.models import EvidenceItem
+
+        # anonymous share: bounced to the app root, nothing created
+        anon = Client()
+        r = anon.post("/api/evidence/share/", {"text": "hello receipt"}, follow=False)
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(EvidenceItem.objects.count(), 0)
+
+        # logged-in text share: lands in inbox processed (Needs Review)
+        r = self.c.post("/api/evidence/share/", {"title": "Shared invoice", "text": "Shop\nInvoice: INV-SHARE-1\nTotal 12.00"})
+        self.assertEqual(r.status_code, 302, r.content if hasattr(r, "content") else "")
+        item = EvidenceItem.objects.get(owner=self.u, title="Shared invoice")
+        self.assertEqual(item.processing_status, "NEEDS_REVIEW")
+        self.assertIn(f"/evidence/{item.pk}", r.url)
+
+        # logged-in file share: received, awaiting OCR trigger
+        r = self.c.post("/api/evidence/share/", {
+            "title": "Shared photo", "files": SimpleUploadedFile("r.txt", b"Invoice total 9.00", content_type="text/plain")})
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(EvidenceItem.objects.filter(owner=self.u, title="Shared photo", processing_status="RECEIVED").exists())
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")
