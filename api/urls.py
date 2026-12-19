@@ -37,6 +37,12 @@ urlpatterns = [
     path("labels.pdf", views.labels_pdf),
     path("products/<int:pk>/resale-pack/", views.resale_pack),
     # purchases / warranties / service / ownership
+    path("statements/", views.statements_list),
+    path("statements/import/", views.statement_import),
+    path("statements/<int:pk>/lines/", views.statement_lines),
+    path("statements/lines/<int:pk>/match/", views.statement_line_match),
+    path("statements/lines/<int:pk>/promote/", views.statement_line_promote),
+    path("statements/lines/<int:pk>/dismiss/", views.statement_line_dismiss),
     path("purchases/", views.purchases),
     path("purchases/<int:pk>/", views.purchase_detail),
     path("warranties/", views.warranties),

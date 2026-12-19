@@ -96,3 +96,56 @@ class PurchaseItem(models.Model):
         if self.line_total is None and self.unit_price is not None:
             self.line_total = (self.unit_price * self.quantity).quantize(Decimal("0.01"))
         super().save(*args, **kwargs)
+
+
+class StatementLineStatus(models.TextChoices):
+    PENDING = "PENDING", "Needs review"
+    SUGGESTED = "SUGGESTED", "Possible match"
+    MATCHED = "MATCHED", "Linked to a purchase"
+    PROMOTED = "PROMOTED", "Purchase created"
+    DISMISSED = "DISMISSED", "Dismissed"
+    DUPLICATE = "DUPLICATE", "Duplicate of an earlier import"
+    INFLOW = "INFLOW", "Money in (income/refund)"
+
+
+class StatementImport(models.Model):
+    """One imported bank/card statement CSV. Lines are reviewed by a human
+    before anything becomes a Purchase (same review-first rule as OCR)."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="statement_imports"
+    )
+    source_name = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.source_name or f"Statement {self.pk}"
+
+
+class StatementLine(models.Model):
+    statement = models.ForeignKey(StatementImport, on_delete=models.CASCADE, related_name="lines")
+    line_date = models.DateField(db_index=True)
+    description = models.CharField(max_length=500)
+    # Signed: negative = money out (a probable purchase), positive = money in.
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    balance = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=16, choices=StatementLineStatus.choices,
+                                default=StatementLineStatus.PENDING, db_index=True)
+    # Deterministic best-guess existing purchase (amount+date+merchant tokens).
+    suggested_purchase = models.ForeignKey(
+        Purchase, on_delete=models.SET_NULL, null=True, blank=True, related_name="statement_suggestions"
+    )
+    match_score = models.PositiveSmallIntegerField(default=0)
+    matched_purchase = models.ForeignKey(
+        Purchase, on_delete=models.SET_NULL, null=True, blank=True, related_name="statement_lines"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["line_date", "id"]
+
+    def __str__(self):
+        return f"{self.line_date} {self.amount} {self.description[:40]}"

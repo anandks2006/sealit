@@ -998,6 +998,164 @@ def purchase_detail(request, pk):
                                     "product_name": i.product.name if i.product_id else None} for i in p.items.all()]})
 
 
+# ------------------------------------------------------- statement import --
+
+def _statement_line_json(line):
+    return {
+        "id": line.pk, "date": str(line.line_date), "description": line.description,
+        "amount": str(line.amount), "balance": str(line.balance) if line.balance is not None else None,
+        "status": line.status, "match_score": line.match_score,
+        "suggested": (_purchase_row(line.suggested_purchase) if line.suggested_purchase_id else None),
+        "matched_purchase_id": line.matched_purchase_id,
+    }
+
+
+@api
+@require_POST
+def statement_import(request):
+    from audit.services import log_action
+    from purchases.statements import run_import
+
+    upload = request.FILES.get("file") or request.FILES.get("csv") or request.FILES.get("statement")
+    if upload is None:
+        return JsonResponse({"error": "Attach a statement CSV file."}, status=400)
+    if not (upload.name or "").lower().endswith((".csv", ".tsv", ".txt")):
+        return JsonResponse({"error": "Statements must be CSV/TSV text (export from your bank app)."}, status=400)
+    raw = upload.read()
+    if len(raw) > 5 * 1024 * 1024:
+        return JsonResponse({"error": "That file is over 5 MB."}, status=400)
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("latin-1")
+    try:
+        statement, counts = run_import(request.user, upload.name, text)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    log_action(request.user, "statement.import", statement, counts)
+    return JsonResponse({"id": statement.pk, "source_name": statement.source_name, **counts}, status=201)
+
+
+@api
+@require_GET
+def statements_list(request):
+    from django.db.models import Count
+
+    from purchases.models import StatementImport
+
+    out = []
+    for st in StatementImport.objects.filter(owner=request.user).prefetch_related("lines"):
+        counts = {}
+        for row in st.lines.values("status").annotate(n=Count("id")):
+            counts[row["status"]] = row["n"]
+        out.append({
+            "id": st.pk, "source_name": st.source_name, "created_at": st.created_at,
+            "lines": sum(counts.values()),
+            "pending": counts.get("PENDING", 0) + counts.get("SUGGESTED", 0),
+            "suggested": counts.get("SUGGESTED", 0),
+            "matched": counts.get("MATCHED", 0), "promoted": counts.get("PROMOTED", 0),
+            "dismissed": counts.get("DISMISSED", 0), "duplicates": counts.get("DUPLICATE", 0),
+            "inflow": counts.get("INFLOW", 0),
+        })
+    return JsonResponse({"results": out})
+
+
+@api
+@require_GET
+def statement_lines(request, pk):
+    from purchases.models import StatementImport
+
+    statement = StatementImport.objects.filter(pk=pk, owner=request.user).first()
+    if not statement:
+        return JsonResponse({"error": "Not found"}, status=404)
+    status = (request.GET.get("status") or "review").strip()
+    qs = statement.lines.select_related("suggested_purchase").all()
+    if status == "review":
+        qs = qs.filter(status__in=("PENDING", "SUGGESTED"))
+    elif status == "all":
+        pass
+    elif status:
+        qs = qs.filter(status=status)
+    return JsonResponse({"results": [_statement_line_json(line) for line in qs]})
+
+
+def _statement_line_owned(request, pk):
+    from purchases.models import StatementLine
+
+    return (StatementLine.objects.select_related("statement", "suggested_purchase")
+            .filter(pk=pk, statement__owner=request.user).first())
+
+
+@api
+@require_POST
+def statement_line_match(request, pk):
+    from audit.services import log_action
+    from purchases.models import Purchase, StatementLineStatus
+
+    line = _statement_line_owned(request, pk)
+    if not line:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if line.status not in (StatementLineStatus.PENDING, StatementLineStatus.SUGGESTED):
+        return JsonResponse({"error": "That line has already been dealt with."}, status=400)
+    d = body(request)
+    purchase = Purchase.objects.filter(pk=d.get("purchase_id"), owner=request.user).first()
+    if not purchase:
+        return JsonResponse({"error": "Pick one of your purchases to link."}, status=404)
+    line.matched_purchase = purchase
+    line.status = StatementLineStatus.MATCHED
+    line.save(update_fields=["matched_purchase", "status"])
+    log_action(request.user, "statement.line.match", line, {"purchase_id": purchase.pk})
+    return JsonResponse(_statement_line_json(line))
+
+
+@api
+@require_POST
+def statement_line_promote(request, pk):
+    from audit.services import log_action
+    from purchases.models import Purchase, PurchaseItem, StatementLineStatus
+    from purchases.statements import clean_retailer
+
+    line = _statement_line_owned(request, pk)
+    if not line:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if line.status not in (StatementLineStatus.PENDING, StatementLineStatus.SUGGESTED):
+        return JsonResponse({"error": "That line has already been dealt with."}, status=400)
+    if line.amount >= 0:
+        return JsonResponse({"error": "Only money-out lines can become purchases."}, status=400)
+    d = body(request)
+    retailer = str(d.get("retailer_name") or "").strip()[:200] or clean_retailer(line.description)
+    purchase_date = _parse_date(d.get("purchase_date")) or line.line_date
+    total = _parse_decimal(d.get("total"))
+    if total is None or total <= 0:
+        total = abs(line.amount)
+    purchase = Purchase.objects.create(
+        owner=request.user, retailer_name=retailer, purchase_date=purchase_date,
+        total=total, source_type="OTHER",
+        notes=f"Created from statement line: {line.description}"[:1000],
+    )
+    PurchaseItem.objects.create(purchase=purchase, description=retailer, quantity=1, line_total=total)
+    line.matched_purchase = purchase
+    line.status = StatementLineStatus.PROMOTED
+    line.save(update_fields=["matched_purchase", "status"])
+    log_action(request.user, "statement.line.promote", line, {"purchase_id": purchase.pk})
+    return JsonResponse({"line": _statement_line_json(line), "purchase": _purchase_row(purchase)}, status=201)
+
+
+@api
+@require_POST
+def statement_line_dismiss(request, pk):
+    from purchases.models import StatementLineStatus
+
+    line = _statement_line_owned(request, pk)
+    if not line:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if line.status in (StatementLineStatus.MATCHED, StatementLineStatus.PROMOTED):
+        return JsonResponse({"error": "That line is already linked to a purchase."}, status=400)
+    line.status = StatementLineStatus.DISMISSED
+    line.save(update_fields=["status"])
+    return JsonResponse(_statement_line_json(line))
+
+
 def _return_by(explicit, days, purchase_date):
     """Explicit date wins; else purchase_date + a sane number of days (1..365)."""
     from datetime import timedelta

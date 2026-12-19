@@ -9,6 +9,7 @@ import { Products, ProductDetail } from './pages/Products.jsx'
 import Warranties from './pages/Warranties.jsx'
 import { Evidence, Scan, Review } from './pages/Evidence.jsx'
 import { Purchases, PurchaseDetail } from './pages/Purchases.jsx'
+import Statements from './pages/Statements.jsx'
 import Service from './pages/Service.jsx'
 import Ownership from './pages/Ownership.jsx'
 import PassportPage, { PublicPassport, ReceivedPassport } from './pages/Passport.jsx'
@@ -26,6 +27,7 @@ const NAV = [['/', 'Today', 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1
   ['/warranties', 'Warranties', 'M12 2l8 3v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V5zM8.5 12l2.5 2.5 4.5-5'],
   ['/evidence', 'Receipts', 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4'],
   ['/purchases', 'Purchases', 'M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 12h6'],
+  ['/statements', 'Statements', 'M3 21h18M5 21v-10M9.67 21v-10M14.33 21v-10M19 21v-10M2.5 8l9.5-5 9.5 5z'],
   ['/service', 'Service', 'M14.7 6.3a4.5 4.5 0 0 0-5.9 5.4L3 17.5V21h3.5l5.8-5.8A4.5 4.5 0 0 0 17.7 9.3l-2.6 2.6-2.6-.6-.6-2.6z'],
   ['/report', 'Report', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ['/ownership', 'Ownership', 'M16 4h5v5M21 4l-9 9M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5'],
@@ -157,6 +159,7 @@ export default function App() {
                 <Route path="/evidence/:id" element={<Review />} />
                 <Route path="/purchases" element={<Purchases />} />
                 <Route path="/purchases/:id" element={<PurchaseDetail />} />
+                <Route path="/statements" element={<Statements />} />
                 <Route path="/service" element={<Service />} />
                 <Route path="/ownership" element={<Ownership />} />
                 <Route path="/sharing" element={<Sharing />} />

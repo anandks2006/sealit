@@ -13,7 +13,10 @@ export function Purchases() {
     <>
       <div className="head row-between">
         <h1>Purchases</h1>
-        <Button onClick={() => setOpen((o) => !o)}>{open ? 'Close' : 'Add purchase'}</Button>
+        <span>
+          <Link className="btn ghost" to="/statements"><span className="btn-in">Import statement</span></Link>{' '}
+          <Button onClick={() => setOpen((o) => !o)}>{open ? 'Close' : 'Add purchase'}</Button>
+        </span>
       </div>
       {open && <PurchaseForm onDone={() => { setOpen(false); setRev((r) => r + 1) }} />}
       <input className="search" type="search" placeholder="Retailer, invoice or order number" value={q} onChange={(e) => setQ(e.target.value)} />
