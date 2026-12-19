@@ -20,6 +20,8 @@ urlpatterns = [
     path("products/<int:pk>/lend/", views.product_lend),
     path("products/<int:pk>/return/", views.product_lend, {"action": "return"}),
     path("products/bulk/", views.products_bulk_create),
+    path("products/duplicates/", views.product_duplicates),
+    path("products/merge/", views.product_merge),
     path("shelfie/", views.shelfie_scan),
     path("products/<int:pk>/restore/", views.product_archive, {"action": "restore"}),
     path("products/<int:pk>/passport/", views.passport_data),

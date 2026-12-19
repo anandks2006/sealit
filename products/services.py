@@ -51,6 +51,78 @@ def product_health(product):
     return {"score": score, "missing": missing}
 
 
+def find_duplicate_groups(user):
+    """Products sharing an identifier (same type+value) — probable duplicates
+    created by scanning the same item twice. Returns list of groups."""
+    from .models import ProductIdentifier
+
+    groups = {}
+    idents = (
+        ProductIdentifier.objects.filter(product__owner=user)
+        .exclude(product__current_status="ARCHIVED")
+        .select_related("product").order_by("identifier_type", "identifier_value")
+    )
+    for ident in idents:
+        key = (ident.identifier_type, ident.identifier_value.upper())
+        group = groups.setdefault(key, {
+            "identifier_type": ident.identifier_type,
+            "identifier_type_label": ident.get_identifier_type_display(),
+            "value": ident.identifier_value,
+            "products": [],
+        })
+        if ident.product_id not in [p["id"] for p in group["products"]]:
+            group["products"].append({
+                "id": ident.product_id, "name": ident.product.name,
+                "brand": ident.product.brand, "model": ident.product.model,
+            })
+    return [g for g in groups.values() if len(g["products"]) > 1]
+
+
+def merge_products(source, target):
+    """Fold `source` into `target` (same owner): identifiers (deduped),
+    purchase items, warranties+claims, services, maintenance tasks,
+    ownership events, evidence links and the photo (if target has none)
+    all move; source is archived, never hard-deleted. Returns target."""
+    from django.db import transaction
+
+    from .models import ProductIdentifier
+
+    if source.pk == target.pk:
+        raise ValueError("Cannot merge a product into itself.")
+    if source.owner_id != target.owner_id:
+        raise ValueError("Products belong to different owners.")
+    with transaction.atomic():
+        # Identifiers: move unique ones, delete duplicates.
+        target_values = {(i.identifier_type, i.identifier_value.upper()) for i in target.identifiers.all()}
+        for ident in list(source.identifiers.all()):
+            key = (ident.identifier_type, ident.identifier_value.upper())
+            if key in target_values:
+                ident.delete()
+            else:
+                ident.product = target
+                ident.save(update_fields=["product"])
+                target_values.add(key)
+        # Everything else hanging off the product via a `product` FK.
+        for rel in source._meta.related_objects:
+            if rel.get_accessor_name() == "identifiers":
+                continue
+            field = rel.field
+            if field.name != "product":
+                continue
+            rel.related_model.objects.filter(product=source).update(product=target)
+        # Fill blank fields on target from source; keep target photo if any.
+        for field in ("brand", "model", "manufacturer", "model_number", "location", "description"):
+            if not getattr(target, field) and getattr(source, field):
+                setattr(target, field, getattr(source, field))
+        if not target.category_id and source.category_id:
+            target.category = source.category
+        if not target.image and source.image:
+            target.image = source.image
+        target.save()
+        source.archive()
+    return target
+
+
 def duplicate_identifier_warning(owner, identifier_type, value, exclude_product=None):
     """Non-blocking warning when an identifier repeats in the owner's registry."""
     qs = Product.objects.filter(owner=owner, identifiers__identifier_type=identifier_type, identifiers__identifier_value__iexact=value.strip())

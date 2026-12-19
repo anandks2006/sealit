@@ -128,6 +128,41 @@ class ProductTests(TestCase):
         self.assertEqual(back.status_code, 200)
         self.assertFalse(back.json()["is_lent"])
 
+    def test_duplicate_detection_and_merge(self):
+        import json
+
+        from servicing.models import ServiceRecord
+        from warranties.models import Warranty
+
+        keep = Product.objects.create(owner=self.user, name="Camera A", brand="Canon")
+        dupe = Product.objects.create(owner=self.user, name="Camera A copy", brand="Canon")
+        ProductIdentifier.objects.create(product=keep, identifier_type="SERIAL", identifier_value="SN-DUP-1")
+        ProductIdentifier.objects.create(product=dupe, identifier_type="SERIAL", identifier_value="SN-DUP-1")
+        ProductIdentifier.objects.create(product=dupe, identifier_type="BARCODE", identifier_value="5901234123457")
+        warranty = Warranty.objects.create(product=dupe, provider="Canon")
+        ServiceRecord.objects.create(product=dupe, service_date="2026-01-01", service_type="REPAIR", provider="FixIt")
+
+        groups = self.client.get("/api/products/duplicates/").json()["groups"]
+        self.assertEqual(len(groups), 1)
+        self.assertEqual({p["id"] for p in groups[0]["products"]}, {keep.pk, dupe.pk})
+
+        r = self.client.post("/api/products/merge/", json.dumps({"source_id": dupe.pk, "target_id": keep.pk}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        keep.refresh_from_db(); dupe.refresh_from_db()
+        self.assertTrue(dupe.is_archived)
+        self.assertEqual({i.identifier_value for i in keep.identifiers.all()}, {"SN-DUP-1", "5901234123457"})
+        self.assertEqual(keep.warranties.count(), 1)
+        self.assertEqual(keep.service_records.count(), 1)
+        # group resolved
+        self.assertEqual(self.client.get("/api/products/duplicates/").json()["groups"], [])
+
+        # cross-user merge refused
+        foreign = Product.objects.create(owner=self.other, name="Foreign")
+        r = self.client.post("/api/products/merge/", json.dumps({"source_id": foreign.pk, "target_id": keep.pk}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 404)
+
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")
         p2 = Product.objects.create(owner=self.user, name="B")

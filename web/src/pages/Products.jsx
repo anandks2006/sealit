@@ -9,6 +9,11 @@ export function Products() {
   const [open, setOpen] = useState(false)
   const [rev, setRev] = useState(0)
   const { data, error } = useFetch(`products/?q=${encodeURIComponent(q)}&r=${rev}`)
+  const { data: dupData } = useFetch(`products/duplicates/?r=${rev}`)
+  const mergeInto = async (sourceId, targetId) => {
+    try { await api('products/merge/', { source_id: sourceId, target_id: targetId }); setRev((r) => r + 1) }
+    catch (e) { alert(e.message) }
+  }
   return (
     <>
       <div className="head row-between">
@@ -21,6 +26,20 @@ export function Products() {
       <AnimatePresence initial={false}>
         {open && <AddForm onDone={() => { setOpen(false); setRev((r) => r + 1) }} />}
       </AnimatePresence>
+      {dupData && dupData.groups.length > 0 && (
+        <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+          <h3>Possible duplicates</h3>
+          <p className="muted small">These products share an identifier — likely the same item registered twice. Merging keeps the first and moves everything (warranties, services, documents) onto it.</p>
+          {dupData.groups.map((g) => (
+            <div key={g.identifier_type + g.value} className="row simple">
+              <div><b>{g.identifier_type_label} {g.value}</b><small>{g.products.map((p) => p.name).join(' · ')}</small></div>
+              {g.products.slice(1).map((p) => (
+                <Button key={p.id} variant="ghost" onClick={() => mergeInto(p.id, g.products[0].id)}>Merge “{p.name}” into first</Button>
+              ))}
+            </div>
+          ))}
+        </Glass>
+      )}
       <input className="search" type="search" placeholder="Search name, brand or model" value={q} onChange={(e) => setQ(e.target.value)} />
       {error && <p className="err">{error.message}</p>}
       {!data && !error && <div className="skeleton" />}

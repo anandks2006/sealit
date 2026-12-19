@@ -107,6 +107,33 @@ def logout_view(request):
 
 @api
 @require_GET
+def product_duplicates(request):
+    from products.services import find_duplicate_groups
+
+    return JsonResponse({"groups": find_duplicate_groups(request.user)})
+
+
+@api
+@require_POST
+def product_merge(request):
+    from audit.services import log_action
+    from products.services import merge_products
+
+    d = body(request)
+    source = Product.objects.filter(pk=d.get("source_id"), owner=request.user).first()
+    target = Product.objects.filter(pk=d.get("target_id"), owner=request.user).first()
+    if not source or not target:
+        return JsonResponse({"error": "Both products must be yours."}, status=404)
+    try:
+        merge_products(source, target)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    log_action(request.user, "product.merge", target, {"source_id": source.pk})
+    return JsonResponse(product_json(target))
+
+
+@api
+@require_GET
 def today(request):
     from datetime import timedelta
 
