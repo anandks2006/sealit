@@ -457,6 +457,7 @@ def evidence_detail(request, pk):
                          "url": f"/api/evidence/{e.pk}/files/{a.pk}/"} for a in e.attachments.all()],
         "extracted": data, "confidence": (x.confidence_data if x else {}) or {},
         "suggested_product": _suggest_product(request.user, data),
+        "suggested_purchase": _suggest_purchase(request.user, data),
         "raw_text": (x.raw_ocr_text if x else e.raw_text) or "",
         "error": (x.error_message if x else "") or "",
         "first_line": str(lines[0].get("description", ""))[:200] if lines and isinstance(lines[0], dict) else "",
@@ -476,6 +477,22 @@ def _suggest_product(user, data):
             product__owner=user, identifier_value__iexact=value).select_related("product").first()
         if ident:
             return {"id": ident.product_id, "name": ident.product.name, "matched_by": key}
+    return None
+
+
+def _suggest_purchase(user, data):
+    """The user's own purchase whose invoice/order number was extracted."""
+    from purchases.models import Purchase
+
+    for key, field in (("invoice_number", "invoice_number"), ("order_number", "order_number")):
+        value = str(data.get(key) or "").strip()
+        if not value:
+            continue
+        purchase = Purchase.objects.filter(owner=user, **{f"{field}__iexact": value}).first()
+        if purchase:
+            return {"id": purchase.pk,
+                    "name": f"{purchase.retailer_name or 'Purchase'} · {value}",
+                    "matched_by": key}
     return None
 
 

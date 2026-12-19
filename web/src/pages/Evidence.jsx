@@ -214,7 +214,7 @@ export function Review() {
     if (!data) return
     const x = data.extracted || {}
     setF({ evidence_type: data.type, ...Object.fromEntries(FIELDS.map(([k]) => [k, x[k] ?? ''])), purchase_date: x.purchase_date || '',
-      warranty_months: x.warranty_months || '', return_days: '', create_purchase: true, new_product_name: data.suggested_product ? '' : data.first_line || '', product: data.suggested_product?.id || '', purchase: '' })
+      warranty_months: x.warranty_months || '', return_days: '', create_purchase: true, new_product_name: data.suggested_product ? '' : data.first_line || '', product: data.suggested_product?.id || '', purchase: data.suggested_purchase?.id || '' })
   }, [data])
 
   if (error) return <p className="err">{error.message} <Link to="/evidence">Back</Link></p>
@@ -263,11 +263,12 @@ export function Review() {
               <div className="fields">{FIELDS.filter(([k]) => MORE.has(k)).map(([k, l, t]) => <Field key={k} k={k} l={l} t={t} f={f} set={set} errs={errs} low={lowConf(k)} />)}</div></details>
             <h2>Save it as</h2>
             {data.suggested_product && <p className="hint">Matched your product “{data.suggested_product.name}” by {({ barcode: 'barcode', qr_code: 'QR code', imei: 'IMEI' })[data.suggested_product.matched_by] || 'serial number'}, so this will link to it instead of creating a new one.</p>}
+            {data.suggested_purchase && <p className="hint">Matched purchase “{data.suggested_purchase.name}” by {data.suggested_purchase.matched_by === 'invoice_number' ? 'invoice number' : 'order number'} — preselected below.</p>}
             <label className="check"><input type="checkbox" checked={f.create_purchase} onChange={(e) => set('create_purchase', e.target.checked)} /> Create a purchase from these details</label>
             <label>New product name<input value={f.new_product_name} onChange={(e) => set('new_product_name', e.target.value)} /></label>
             <label>Warranty length (months)<input type="number" min="1" max="120" value={f.warranty_months} onChange={(e) => set('warranty_months', e.target.value)} /></label>
             <label>Return window (days)<input type="number" min="1" max="365" value={f.return_days} onChange={(e) => set('return_days', e.target.value)} placeholder="e.g. 30" /></label>
-            <details className="more" open={!!data.suggested_product}><summary>Link to an existing product or purchase</summary>
+            <details className="more" open={!!(data.suggested_product || data.suggested_purchase)}><summary>Link to an existing product or purchase</summary>
               <div className="fields">
                 <label>Product<select value={f.product} onChange={(e) => set('product', e.target.value)}><option value="">None</option>{data.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                 <label>Purchase<select value={f.purchase} onChange={(e) => set('purchase', e.target.value)}><option value="">None</option>{data.purchases.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

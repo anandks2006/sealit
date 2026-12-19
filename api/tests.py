@@ -347,6 +347,18 @@ class ApiPortedModulesTests(TestCase):
         dead = Client().post("/api/evidence/", {"raw_text": "x"}, HTTP_AUTHORIZATION=f"Bearer {raw}")
         self.assertEqual(dead.status_code, 401)
 
+    def test_review_suggests_purchase_by_invoice_number(self):
+        from purchases.models import Purchase
+
+        Purchase.objects.create(owner=self.u, retailer_name="TechWorld", invoice_number="INV-SUGGEST-1")
+        created = self.c.post("/api/evidence/", {
+            "title": "t", "evidence_type": "PURCHASE_INVOICE",
+            "raw_text": "TechWorld\nInvoice No: INV-SUGGEST-1\nTotal 10.00"})
+        self.assertEqual(created.status_code, 201, created.content)
+        detail = self.c.get(f"/api/evidence/{created.json()['id']}/").json()
+        self.assertIsNotNone(detail["suggested_purchase"])
+        self.assertEqual(detail["suggested_purchase"]["matched_by"], "invoice_number")
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")
