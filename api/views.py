@@ -1653,6 +1653,68 @@ def export_data(request):
 
 @api
 @require_POST
+def demo_seed(request):
+    """Load a small realistic demo dataset into an EMPTY registry so new
+    users can explore every module instantly. Refuses once products exist
+    (your real data is never mixed with demo data by accident)."""
+    from datetime import timedelta
+    from decimal import Decimal
+
+    from django.db import transaction
+
+    from audit.services import log_action
+    from catalog.models import ProductCategory
+    from evidence.services import create_evidence
+    from notifications.models import Notification
+    from notifications.services import notify
+    from products.models import ProductIdentifier
+    from purchases.models import Purchase, PurchaseItem
+    from servicing.models import ServiceRecord
+    from warranties.models import Warranty
+
+    if request.user.products.exists():
+        return JsonResponse({"error": "Demo data can only be loaded into an empty registry. You already have products."},
+                            status=400)
+    today = timezone.localdate()
+    with transaction.atomic():
+        category, _created = ProductCategory.objects.get_or_create(name="Electronics")
+        camera = Product.objects.create(
+            owner=request.user, category=category, name="EOS R50 Camera", brand="Canon", model="EOS R50",
+            manufacturer="Canon Inc.", description="Mirrorless camera kit (demo).",
+            acquisition_type="PURCHASED_NEW", acquisition_date=today - timedelta(days=40))
+        ProductIdentifier.objects.create(product=camera, identifier_type="SERIAL", identifier_value="DEMO-2026-0042")
+        purchase = Purchase.objects.create(
+            owner=request.user, retailer_name="TechWorld", invoice_number="INV-DEMO-1",
+            purchase_date=today - timedelta(days=40), currency=request.user.preferred_currency or "USD",
+            total=Decimal("899.00"))
+        PurchaseItem.objects.create(purchase=purchase, product=camera, description="Canon EOS R50 body",
+                                    quantity=1, unit_price=Decimal("899.00"))
+        Warranty.objects.create(
+            product=camera, provider="Canon", coverage_type="MANUFACTURER", reference_number="DEMO-W1",
+            start_date=today - timedelta(days=40), end_date=today + timedelta(days=325),
+            claim_contact="support@canon.example")
+        ServiceRecord.objects.create(
+            product=camera, service_type="REPAIR", service_date=today - timedelta(days=6),
+            provider="Demo Service Centre", problem_description="Focus hunting in low light",
+            work_performed="Firmware updated; sensor cleaned.", currency=request.user.preferred_currency or "USD")
+        evidence = create_evidence(
+            request.user, title="Demo receipt — TechWorld", evidence_type="PURCHASE_INVOICE",
+            source_type="MANUAL_UPLOAD",
+            raw_text=(f"TechWorld\nInvoice No: INV-DEMO-1\nDate: {(today - timedelta(days=40)).isoformat()}\n"
+                      "Canon EOS R50 x1  899.00\nGrand Total: 899.00 USD\n"))
+    # Pasted-text path: no OCR engine needed, lands in Needs Review.
+    from ocr_engine.pipeline import process_evidence_item
+
+    process_evidence_item(evidence)
+    notify(request.user, Notification.Type.CUSTOM, "Welcome to Sealit",
+           "Demo data loaded — explore freely and delete anything you like.",
+           dedup_key=f"demo-seed:{request.user.pk}")
+    log_action(request.user, "account.demo_seed", camera)
+    return JsonResponse({"ok": True, "product_id": camera.pk}, status=201)
+
+
+@api
+@require_POST
 def delete_account(request):
     from django.contrib.auth import logout as auth_logout
 

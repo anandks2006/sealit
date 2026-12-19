@@ -76,4 +76,5 @@ urlpatterns = [
     path("set-password/", views.set_password),
     path("export/", views.export_data),
     path("delete-account/", views.delete_account),
+    path("demo-seed/", views.demo_seed),
 ]

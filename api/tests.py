@@ -209,6 +209,22 @@ class ApiPortedModulesTests(TestCase):
         self.assertIn("899.00", csv_text)
         self.assertNotIn("SecretOther", csv_text)
 
+    def test_demo_seed_only_into_empty_registry(self):
+        from evidence.models import EvidenceItem
+
+        fresh = User.objects.create_user("fresh@x.com", "pw-Aa1!xyz")
+        c = Client(); c.login(username="fresh@x.com", password="pw-Aa1!xyz")
+        r = c.post("/api/demo-seed/", {}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(fresh.products.count(), 1)  # the demo camera
+        self.assertTrue(EvidenceItem.objects.filter(owner=fresh, processing_status="NEEDS_REVIEW").exists())
+        # second load refused — real registries are never polluted
+        r2 = c.post("/api/demo-seed/", {}, content_type="application/json")
+        self.assertEqual(r2.status_code, 400)
+
+    def test_demo_seed_requires_auth(self):
+        self.assertEqual(Client().post("/api/demo-seed/", {}, content_type="application/json").status_code, 401)
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")
