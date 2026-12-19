@@ -195,6 +195,35 @@ class ProductTests(TestCase):
                                           content_type="application/json").status_code, 200)
         self.assertEqual(product.photos.count(), 0)
 
+    def test_csv_import_creates_skips_duplicates_and_dry_run(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        csv_text = (
+            "name,brand,model,category,location,serial\n"
+            "Drill,Bosch,IXO,Garage,Garage shelf,DRILL-1\n"
+            "Drill again,Bosch,IXO,Garage,Garage,DRILL-1\n"
+            ",NoName,X,,,NONAME-1\n"
+            "Hammer,,,,,HAM-9\n"
+        )
+        # dry run previews without creating
+        up = SimpleUploadedFile("inv.csv", csv_text.encode(), content_type="text/csv")
+        r = self.client.post("/api/products/import-csv/", {"file": up, "dry_run": "1"})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["created_count"], 2)
+        self.assertEqual(Product.objects.filter(owner=self.user, name="Drill").count(), 0)
+
+        # real import: 2 created, duplicate + nameless skipped
+        up = SimpleUploadedFile("inv.csv", csv_text.encode(), content_type="text/csv")
+        r = self.client.post("/api/products/import-csv/", {"file": up})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["created_count"], 2)
+        reasons = [s["reason"] for s in r.json()["skipped"]]
+        self.assertIn("duplicate identifier", reasons)
+        self.assertIn("missing name", reasons)
+        drill = Product.objects.get(owner=self.user, name="Drill")
+        self.assertEqual(drill.location, "Garage shelf")
+        self.assertEqual(drill.identifiers.first().identifier_value, "DRILL-1")
+
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")
         p2 = Product.objects.create(owner=self.user, name="B")

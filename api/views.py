@@ -1361,6 +1361,93 @@ def shelfie_scan(request):
 
 @api
 @require_POST
+def products_import_csv(request):
+    """Bulk-create products from a CSV upload.
+
+    Columns (case-insensitive, aliases ok): name* brand model category
+    location serial/serial_number imei barcode. Rows with no name or with
+    an identifier the user already owns are skipped and reported.
+    Form field dry_run=1 previews without creating anything.
+    """
+    import csv
+    import io
+
+    from django.db import transaction
+
+    from catalog.models import ProductCategory
+    from products.models import IdentifierType, ProductIdentifier
+
+    upload = request.FILES.get("file") or request.FILES.get("csv")
+    if upload is None:
+        return JsonResponse({"error": "Attach a CSV file."}, status=400)
+    if not (upload.name or "").lower().endswith(".csv"):
+        return JsonResponse({"error": "That doesn't look like a .csv file."}, status=400)
+    try:
+        text = upload.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return JsonResponse({"error": "CSV must be UTF-8 text."}, status=400)
+    dry_run = str(request.POST.get("dry_run", "")).lower() in ("1", "true", "on")
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        return JsonResponse({"error": "CSV has no header row."}, status=400)
+
+    def pick(row, *names):
+        lowered = {(k or "").strip().lower(): v for k, v in row.items()}
+        for n in names:
+            if lowered.get(n):
+                return str(lowered[n]).strip()
+        return ""
+
+    created, skipped = [], []
+    seen_in_file = set()
+    with transaction.atomic():
+        for lineno, row in enumerate(reader, start=2):
+            name = pick(row, "name", "product", "item", "title")[:200]
+            if not name:
+                skipped.append({"row": lineno, "reason": "missing name"})
+                continue
+            idents = []
+            for itype, aliases in (
+                (IdentifierType.SERIAL, ("serial", "serial_number", "s/n", "sn")),
+                (IdentifierType.IMEI, ("imei",)),
+                (IdentifierType.BARCODE, ("barcode", "ean", "upc")),
+            ):
+                value = pick(row, *aliases)
+                if value:
+                    idents.append((itype, value))
+            duplicate = False
+            for itype, value in idents:
+                key = (itype, value.upper())
+                if key in seen_in_file or ProductIdentifier.objects.filter(
+                        product__owner=request.user, identifier_type=itype,
+                        identifier_value__iexact=value).exists():
+                    duplicate = True
+                    break
+                seen_in_file.add(key)
+            if duplicate:
+                skipped.append({"row": lineno, "reason": "duplicate identifier"})
+                continue
+            if dry_run:
+                skipped.append({"row": lineno, "reason": "preview only"})
+                created.append(None)
+                continue
+            category_name = pick(row, "category")[:120]
+            category = None
+            if category_name:
+                category, _c = ProductCategory.objects.get_or_create(name=category_name)
+            product = Product.objects.create(
+                owner=request.user, name=name,
+                brand=pick(row, "brand")[:120], model=pick(row, "model")[:120],
+                location=pick(row, "location", "where")[:120], category=category)
+            for itype, value in idents:
+                ProductIdentifier.objects.create(product=product, identifier_type=itype, identifier_value=value[:255])
+            created.append(product.pk)
+    return JsonResponse({"created": [c for c in created if c], "created_count": len(created),
+                         "skipped": skipped, "dry_run": dry_run})
+
+
+@api
+@require_POST
 def products_bulk_create(request):
     from django.db import transaction
 

@@ -8,7 +8,24 @@ export function Products() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [rev, setRev] = useState(0)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importMsg, setImportMsg] = useState('')
+  const importRef = useRef(null)
   const { data, error } = useFetch(`products/?q=${encodeURIComponent(q)}&r=${rev}`)
+  const doImport = async (dry) => {
+    const file = importRef.current?.files?.[0]
+    if (!file) { setImportMsg('Choose a CSV file first.'); return }
+    const fd = new FormData()
+    fd.append('file', file)
+    if (dry) fd.append('dry_run', '1')
+    try {
+      const r = await api('products/import-csv/', fd)
+      setImportMsg(dry
+        ? `Preview: ${r.created_count} would be created, ${r.skipped.length} skipped.`
+        : `Imported ${r.created_count} product(s), skipped ${r.skipped.length}.`)
+      if (!dry) setRev((x) => x + 1)
+    } catch (e) { setImportMsg(e.message) }
+  }
   const { data: dupData } = useFetch(`products/duplicates/?r=${rev}`)
   const mergeInto = async (sourceId, targetId) => {
     try { await api('products/merge/', { source_id: sourceId, target_id: targetId }); setRev((r) => r + 1) }
@@ -20,12 +37,26 @@ export function Products() {
         <h1>Products</h1>
         <span>
           <a className="btn ghost" href="/api/labels.pdf"><span className="btn-in">Print labels</span></a>{' '}
+          <Button variant="ghost" onClick={() => setImportOpen((o) => !o)}>Import CSV</Button>{' '}
           <Button onClick={() => setOpen((o) => !o)}>{open ? 'Close' : 'Add product'}</Button>
         </span>
       </div>
       <AnimatePresence initial={false}>
         {open && <AddForm onDone={() => { setOpen(false); setRev((r) => r + 1) }} />}
       </AnimatePresence>
+      {importOpen && (
+        <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
+          <h3>Import products from CSV</h3>
+          <p className="muted small">Columns: <code>name*</code> brand, model, category, location, serial, imei, barcode. Rows with a
+            duplicate identifier or no name are skipped and reported. Preview first if unsure.</p>
+          <input ref={importRef} type="file" accept=".csv,text/csv" />
+          <div style={{ marginTop: '.6rem' }}>
+            <Button variant="ghost" onClick={() => doImport(true)}>Preview</Button>{' '}
+            <Button onClick={() => doImport(false)}>Import</Button>
+          </div>
+          {importMsg && <p className="muted small" style={{ marginTop: '.5rem' }}>{importMsg}</p>}
+        </Glass>
+      )}
       {dupData && dupData.groups.length > 0 && (
         <Glass style={{ padding: '1rem', marginBottom: '1rem' }}>
           <h3>Possible duplicates</h3>
