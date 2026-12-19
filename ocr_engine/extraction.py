@@ -100,6 +100,44 @@ def _reconcile_total(text, data, confidence):
         confidence["total"] = 0.5
 
 
+def extract_identifiers(text):
+    """Find serial/IMEI/barcode candidates in free text (Shelfie scan).
+
+    Returns [{type, value, label_line, confidence}] de-duplicated by
+    (type, value). Labelled serials score highest; bare 15-digit runs are
+    IMEI candidates; bare 8/12/13/14-digit runs are barcode candidates.
+    Pure/deterministic — safe to unit-test without any OCR engine.
+    """
+    if not text:
+        return []
+    found = {}
+
+    def add(itype, value, line, confidence):
+        value = value.strip().strip(".,;")
+        if not value:
+            return
+        key = (itype, value.upper())
+        if key not in found or confidence > found[key]["confidence"]:
+            found[key] = {"type": itype, "value": value, "label_line": line.strip()[:120], "confidence": confidence}
+
+    for line in text.splitlines():
+        for match in re.finditer(r"(?:s/n|serial(?:\s*no\.?)?|sn)[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,})", line, re.IGNORECASE):
+            add("SERIAL", match.group(1), line, 0.9)
+        for match in re.finditer(r"(?:imei)[:#]?\s*(\d[\d\s\-]{12,}\d)", line, re.IGNORECASE):
+            digits = re.sub(r"\D", "", match.group(1))
+            if len(digits) == 15:
+                add("IMEI", digits, line, 0.95)
+        # Bare barcodes: EAN-8/UPC-A/EAN-13/ITF-14 — whole-token digit runs.
+        for match in re.finditer(r"(?<![\d])(\d{8}|\d{12}|\d{13}|\d{14})(?![\d])", line):
+            digits = match.group(1)
+            # Skip plausible prices/dates: EAN-13/14 check digit filter is
+            # overkill here; labelled candidates already won above.
+            add("BARCODE", digits, line, 0.6)
+        for match in re.finditer(r"(?<![\d])(\d{15})(?![\d])", line):
+            add("IMEI", match.group(1), line, 0.7)
+    return sorted(found.values(), key=lambda c: -c["confidence"])
+
+
 def extract_fields(text):
     """Returns (candidate_data, confidence_data). Partial extraction is normal."""
     data = {}

@@ -1113,6 +1113,69 @@ def insurance_snapshot_csv(request):
     return response
 
 
+# ------------------------------------------------------------------ shelfie --
+
+@api
+@require_POST
+def shelfie_scan(request):
+    """One shelf/box photo -> identifier candidates (no creation)."""
+    from evidence.shelfie import scan_image_bytes
+
+    uploads = request.FILES.getlist("files") or request.FILES.getlist("file")
+    if not uploads:
+        return JsonResponse({"error": "Attach a shelf photo first."}, status=400)
+    candidates = {}
+    errors = []
+    for upload in uploads:
+        try:
+            for cand in scan_image_bytes(upload.read()):
+                candidates[(cand["type"], cand["value"].upper())] = cand
+        except Exception as exc:
+            errors.append(f"{getattr(upload, 'name', 'photo')}: {exc}")
+    return JsonResponse({"candidates": sorted(candidates.values(), key=lambda c: -c["confidence"]),
+                         "errors": errors})
+
+
+@api
+@require_POST
+def products_bulk_create(request):
+    from django.db import transaction
+
+    from products.models import IdentifierType, ProductIdentifier
+
+    d = body(request)
+    items = d.get("items") or []
+    created_ids = []
+    skipped = 0
+    with transaction.atomic():
+        for line in items:
+            if not isinstance(line, dict):
+                skipped += 1
+                continue
+            itype = line.get("identifier_type")
+            ivalue = str(line.get("identifier_value") or "").strip()
+            if ivalue and itype in IdentifierType.values:
+                exists = ProductIdentifier.objects.filter(
+                    product__owner=request.user, identifier_type=itype,
+                    identifier_value__iexact=ivalue).exists()
+                if exists:
+                    skipped += 1
+                    continue
+            name = str(line.get("name") or "").strip()[:200] or (
+                f"Scanned item {ivalue}" if ivalue else "")
+            if not name:
+                skipped += 1
+                continue
+            product = Product.objects.create(
+                owner=request.user, name=name,
+                brand=str(line.get("brand", ""))[:120], model=str(line.get("model", ""))[:120],
+                location=str(line.get("location", ""))[:120])
+            if ivalue and itype in IdentifierType.values:
+                ProductIdentifier.objects.create(product=product, identifier_type=itype, identifier_value=ivalue[:255])
+            created_ids.append(product.pk)
+    return JsonResponse({"created": created_ids, "skipped": skipped}, status=201)
+
+
 # ------------------------------------------------------------------ sharing --
 
 def _share_link_row(link, request=None):

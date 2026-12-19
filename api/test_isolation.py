@@ -21,7 +21,9 @@ from sharing.models import PassportShare, ShareLink
 from warranties.models import Warranty
 
 SECRET = "ZZ-ALICE-PRIVATE-ZZ"
-PUBLIC = ("session/", "login/", "logout/", "register/", "password-reset/", "public/passports/")
+# evidence/share/ is the PWA share-target: anonymous POSTs get a login
+# redirect (302, creates nothing) rather than 401 — covered by its own test.
+PUBLIC = ("session/", "login/", "logout/", "register/", "password-reset/", "public/passports/", "evidence/share/")
 def text(r):
     if getattr(r, "streaming", False):
         return b"".join(r.streaming_content).decode("utf-8", "ignore")

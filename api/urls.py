@@ -17,6 +17,8 @@ urlpatterns = [
     path("products/<int:pk>/photo/", views.product_photo),
     path("products/<int:pk>/identifiers/", views.product_identifier_add),
     path("products/<int:pk>/archive/", views.product_archive),
+    path("products/bulk/", views.products_bulk_create),
+    path("shelfie/", views.shelfie_scan),
     path("products/<int:pk>/restore/", views.product_archive, {"action": "restore"}),
     path("products/<int:pk>/passport/", views.passport_data),
     path("products/<int:pk>/passport.pdf", views.passport_pdf),

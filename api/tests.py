@@ -264,6 +264,55 @@ class ApiPortedModulesTests(TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertTrue(EvidenceItem.objects.filter(owner=self.u, title="Shared photo", processing_status="RECEIVED").exists())
 
+    def test_shelfie_candidates_and_bulk_create(self):
+        import io
+        from unittest import mock
+
+        import cv2
+        import numpy as np
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from evidence.shelfie import scan_image_bytes
+        from ocr_engine.extraction import extract_identifiers
+
+        found = extract_identifiers("Camera SN: ABC123456\nIMEI 359868107542310\nEAN 4549292197905\nPrice 499.00")
+        kinds = {(c["type"], c["value"]) for c in found}
+        self.assertIn(("SERIAL", "ABC123456"), kinds)
+        self.assertIn(("IMEI", "359868107542310"), kinds)
+        self.assertIn(("BARCODE", "4549292197905"), kinds)
+
+        class StubEngine:
+            name = "stub"
+            version = "1"
+
+            def run(self, image):
+                return "Device SN: ZZZ998877\nBarcode 5901234123457"
+
+        img = np.full((100, 200, 3), 255, dtype=np.uint8)
+        ok, png = cv2.imencode(".png", img)
+        self.assertTrue(ok)
+        cands = scan_image_bytes(png.tobytes(), engine=StubEngine())
+        self.assertTrue(any(c["value"] == "ZZZ998877" for c in cands))
+
+        # API: bulk-create skips identifiers already registered
+        from products.models import ProductIdentifier
+
+        ProductIdentifier.objects.create(product=self.p, identifier_type="SERIAL", identifier_value="TAKEN-1")
+        r = self.c.post("/api/products/bulk/", {"items": [
+            {"name": "Shelf item A", "identifier_type": "SERIAL", "identifier_value": "TAKEN-1"},
+            {"name": "Shelf item B", "identifier_type": "BARCODE", "identifier_value": "5901234123457"},
+        ]}, content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(len(r.json()["created"]), 1)
+        self.assertEqual(r.json()["skipped"], 1)
+
+        # shelfie endpoint with stubbed engine (no real OCR in tests)
+        with mock.patch("ocr_engine.engines.get_engine", return_value=StubEngine()):
+            up = SimpleUploadedFile("shelf.png", png.tobytes(), content_type="image/png")
+            r = self.c.post("/api/shelfie/", {"files": up})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(any(c["value"] == "ZZZ998877" for c in r.json()["candidates"]))
+
     def test_notifications_and_passport_pdf(self):
         r = self.c.post("/api/notifications/", {"title": "Ring bell", "due_date": "2026-12-20"},
                         content_type="application/json")

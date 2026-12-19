@@ -47,6 +47,65 @@ export function Evidence() {
 /* ---------------------------------------------------------------- scan */
 const STEPS = ['Uploading', 'Reading the receipt', 'Ready to review']
 
+function ShelfieSection() {
+  const [cands, setCands] = useState(null)
+  const [picked, setPicked] = useState({})
+  const [names, setNames] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [done, setDone] = useState('')
+  const camRef = useRef(null)
+  const pickRef = useRef(null)
+  const scan = async (fileList) => {
+    const file = fileList?.[0]
+    if (!file) return
+    setBusy(true); setErr(''); setDone('')
+    try {
+      const fd = new FormData()
+      fd.append('files', file)
+      const r = await api('shelfie/', fd)
+      setCands(r.candidates)
+      setPicked(Object.fromEntries(r.candidates.map((c, i) => [i, true])))
+      setNames(Object.fromEntries(r.candidates.map((c, i) => [i, c.label_line?.slice(0, 60) || `Item ${c.value}`])))
+      if (r.errors?.length) setErr(r.errors.join(' '))
+    } catch (e) { setErr(e.message) }
+    setBusy(false)
+  }
+  const create = async () => {
+    const items = (cands || []).map((c, i) => ({ name: names[i] || c.value, identifier_type: c.type, identifier_value: c.value }))
+      .filter((_, i) => picked[i])
+    try {
+      const r = await api('products/bulk/', { items })
+      setDone(`Created ${r.created.length} product(s)${r.skipped ? `, skipped ${r.skipped} already registered` : ''}.`)
+      setCands(null)
+    } catch (e) { setErr(e.message) }
+  }
+  return (
+    <Glass style={{ padding: '1rem', marginTop: '1rem' }}>
+      <h3>Shelfie — many items, one photo</h3>
+      <p className="muted small">Photograph a shelf, drawer or box of devices. We read every serial/barcode we can find; you tick and name the ones to register.</p>
+      <input ref={camRef} hidden type="file" accept="image/*" capture="environment" onChange={(e) => { scan(e.target.files); e.target.value = '' }} />
+      <input ref={pickRef} hidden type="file" accept="image/*" onChange={(e) => { scan(e.target.files); e.target.value = '' }} />
+      <div className="drop-actions">
+        <Button variant="ghost" disabled={busy} onClick={() => camRef.current.click()}>📷 Photograph a shelf</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => pickRef.current.click()}>Choose photo</Button>
+      </div>
+      {busy && <p className="muted small">Scanning…</p>}
+      {err && <p className="err">{err}</p>}
+      {done && <p className="ok-msg">{done} <Link to="/products">View products →</Link></p>}
+      {cands && cands.length === 0 && <p className="muted small">No serials or barcodes found in that photo. Try closer, flatter light.</p>}
+      {cands && cands.map((c, i) => (
+        <label key={i} className="check" style={{ alignItems: 'center' }}>
+          <input type="checkbox" checked={!!picked[i]} onChange={(e) => setPicked({ ...picked, [i]: e.target.checked })} />
+          <span className="pill info">{c.type}</span><span>{c.value}</span>
+          <input value={names[i] || ''} onChange={(e) => setNames({ ...names, [i]: e.target.value })} placeholder="Product name" style={{ flex: 1 }} />
+        </label>
+      ))}
+      {cands && cands.length > 0 && <div style={{ marginTop: '.6rem' }}><Button onClick={create}>Create ticked products</Button></div>}
+    </Glass>
+  )
+}
+
 export function Scan() {
   const nav = useNavigate()
   const [files, setFiles] = useState([])
@@ -103,6 +162,7 @@ export function Scan() {
         <input ref={cam} hidden type="file" accept="image/*" capture="environment" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
         <input ref={pick} hidden type="file" multiple accept="image/*,.pdf,.txt" onChange={(e) => { add(e.target.files); e.target.value = '' }} />
       </Glass>
+      <ShelfieSection />
       <AnimatePresence initial={false}>
         {paste && (
           <motion.textarea key="t" className="paste" rows={6} placeholder="Paste an SMS, WhatsApp message or email text" value={text} onChange={(e) => setText(e.target.value)}
