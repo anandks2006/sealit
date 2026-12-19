@@ -1244,6 +1244,70 @@ def maintenance_action(request, pk, action):
 
 
 @api
+@require_POST
+def manual_extract(request, pk):
+    """Preview maintenance candidates from an uploaded manual. Creates nothing."""
+    from servicing.manuals import extract_candidates, extract_manual_text
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    upload = request.FILES.get("manual") or request.FILES.get("file")
+    if upload is None:
+        return JsonResponse({"error": "Attach the manual (PDF or text file)."}, status=400)
+    if (getattr(upload, "size", 0) or 0) > 25 * 1024 * 1024:
+        return JsonResponse({"error": "That manual is over 25 MB."}, status=400)
+    try:
+        text = extract_manual_text(upload, upload.name)
+    except ValueError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    candidates = extract_candidates(text)
+    return JsonResponse({"candidates": candidates, "count": len(candidates)})
+
+
+@api
+@require_POST
+def manual_create_tasks(request, pk):
+    """Create MaintenanceTasks from reviewed manual candidates (deduped)."""
+    from datetime import timedelta
+
+    from audit.services import log_action
+    from servicing.models import MaintenanceTask
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    tasks = body(request).get("tasks") or []
+    if not isinstance(tasks, list) or not tasks:
+        return JsonResponse({"error": "Select at least one task to create."}, status=400)
+    if len(tasks) > 50:
+        return JsonResponse({"error": "That's a lot of tasks at once — pick up to 50."}, status=400)
+    today = timezone.localdate()
+    created, skipped = [], 0
+    for item in tasks[:50]:
+        if not isinstance(item, dict):
+            skipped += 1
+            continue
+        title = str(item.get("title", "")).strip()[:200]
+        try:
+            days = int(item.get("interval_days"))
+        except (TypeError, ValueError):
+            days = 0
+        if not title or not 1 <= days <= 3650:
+            skipped += 1
+            continue
+        if MaintenanceTask.objects.filter(product=product, title__iexact=title, interval_days=days).exists():
+            skipped += 1
+            continue
+        first_due = _parse_date(item.get("next_due")) or today + timedelta(days=days)
+        task = MaintenanceTask.objects.create(product=product, title=title, interval_days=days, next_due=first_due)
+        created.append(task.pk)
+    if created:
+        log_action(request.user, "product.manual_tasks", product, {"created": created, "skipped": skipped})
+    return JsonResponse({"created": created, "skipped": skipped}, status=201)
+
+
+@api
 def service_records(request):
     from django.core.exceptions import ValidationError
 

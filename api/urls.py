@@ -55,6 +55,8 @@ urlpatterns = [
     path("household/<str:action>/", views.household_action),
     path("household/<str:action>/<int:pk>/", views.household_action),
     path("products/<int:pk>/maintenance/", views.maintenance),
+    path("products/<int:pk>/manual/extract/", views.manual_extract),
+    path("products/<int:pk>/manual/tasks/", views.manual_create_tasks),
     path("maintenance/<int:pk>/<str:action>/", views.maintenance_action),
     path("search/", views.search),
     path("reports/", views.report),

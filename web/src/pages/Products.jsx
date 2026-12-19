@@ -245,6 +245,73 @@ function PhotoGallery({ data, onChanged }) {
   )
 }
 
+function ManualPlan({ id, onCreated }) {
+  const fileRef = useRef(null)
+  const [cands, setCands] = useState(null)
+  const [sel, setSel] = useState({})
+  const [titles, setTitles] = useState({})
+  const [intervals, setIntervals] = useState({})
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  const extract = async () => {
+    const file = fileRef.current?.files?.[0]
+    if (!file) { setErr('Choose a manual PDF or text file first.'); return }
+    setBusy(true); setErr(''); setMsg('')
+    try {
+      const fd = new FormData(); fd.append('manual', file)
+      const r = await api(`products/${id}/manual/extract/`, fd)
+      setCands(r.candidates)
+      setSel(Object.fromEntries(r.candidates.map((c, i) => [i, true])))
+      setTitles(Object.fromEntries(r.candidates.map((c, i) => [i, c.title])))
+      setIntervals(Object.fromEntries(r.candidates.map((c, i) => [i, c.interval_days])))
+      if (!r.candidates.length) setMsg('No repeating maintenance intervals found in that manual.')
+    } catch (e) { setErr(e.message) }
+    setBusy(false)
+  }
+  const create = async () => {
+    const tasks = (cands || [])
+      .map((c, i) => ({ title: (titles[i] || '').trim(), interval_days: Number(intervals[i]) }))
+      .filter((t, i) => sel[i] && t.title && t.interval_days > 0)
+    if (!tasks.length) { setErr('Select at least one task to create.'); return }
+    setBusy(true); setErr('')
+    try {
+      const r = await api(`products/${id}/manual/tasks/`, { tasks })
+      setMsg(`Created ${r.created.length} task(s)${r.skipped ? `, skipped ${r.skipped} (already scheduled or invalid)` : ''}.`)
+      setCands(null)
+      onCreated?.()
+    } catch (e) { setErr(e.message) }
+    setBusy(false)
+  }
+  return (
+    <Glass variants={item} style={{ marginTop: '1rem' }}>
+      <h2>Maintenance plan from manual</h2>
+      <p className="muted small">Upload this product&apos;s manual (PDF or text). Sealit finds “replace the filter every 6 months”-style instructions and turns the ones you approve into scheduled tasks with reminders.</p>
+      <input ref={fileRef} type="file" accept=".pdf,.txt,.md" aria-label="Manual file" />
+      <div style={{ marginTop: '.6rem' }}>
+        <Button variant="ghost" loading={busy} onClick={extract}>Extract maintenance tasks</Button>
+      </div>
+      {cands && cands.map((c, i) => (
+        <div key={i} className="row simple" style={{ alignItems: 'flex-start' }}>
+          <label className="check" style={{ margin: 0, paddingTop: '.4rem' }}>
+            <input type="checkbox" checked={!!sel[i]} onChange={(e) => setSel({ ...sel, [i]: e.target.checked })} />
+          </label>
+          <div style={{ flex: 1 }}>
+            <input value={titles[i] || ''} onChange={(e) => setTitles({ ...titles, [i]: e.target.value })} aria-label="Task title" />
+            <small style={{ display: 'block' }}>{c.kind === 'consumable' ? 'Consumable — reorder reminder via due date · ' : ''}{c.snippet}</small>
+          </div>
+          <label style={{ margin: 0 }}>every <input type="number" min="1" max="3650" style={{ width: '5.5rem' }} value={intervals[i] ?? ''} onChange={(e) => setIntervals({ ...intervals, [i]: e.target.value })} aria-label="Interval days" /> days</label>
+        </div>
+      ))}
+      {cands && cands.length > 0 && (
+        <div style={{ marginTop: '.6rem' }}><Button loading={busy} onClick={create}>Create selected tasks</Button></div>
+      )}
+      {msg && <p className="muted small">{msg}</p>}
+      {err && <p className="err">{err}</p>}
+    </Glass>
+  )
+}
+
 function Maintenance({ id }) {
   const [rev, setRev] = useState(0)
   const { data } = useFetch(`products/${id}/maintenance/?r=${rev}`)
@@ -398,7 +465,8 @@ export function ProductDetail() {
       )}
       <SpecsCard data={data} onChanged={() => setRev((r) => r + 1)} />
       <PhotoGallery data={data} onChanged={() => setRev((r) => r + 1)} />
-      <Maintenance id={data.id} />
+      <Maintenance key={rev} id={data.id} />
+      <ManualPlan id={data.id} onCreated={() => setRev((r) => r + 1)} />
       <ResalePack id={data.id} />
       <LendingCard data={data} onDone={() => setRev((r) => r + 1)} />
       <Glass variants={item} style={{ marginTop: '1rem' }}>
