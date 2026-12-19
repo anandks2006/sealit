@@ -33,7 +33,7 @@ export function Products() {
             <Glass key={p.id} variants={item} className="card-link">
               <Link to={`/products/${p.id}`} className="row simple">
                 <span className="avatar">{p.name[0]}</span>
-                <div><b>{p.name}</b><small>{[p.brand, p.model].filter(Boolean).join(' · ') || p.category || 'Product'}</small></div>
+                <div><b>{p.name}</b><small>{[p.brand, p.model].filter(Boolean).join(' · ') || p.category || 'Product'}{p.health != null ? ` · Health ${p.health}` : ''}</small></div>
                 {p.warranty ? <Meter meter={p.warranty.meter} /> : <span className="muted small">No warranty recorded</span>}
               </Link>
             </Glass>
@@ -137,6 +137,22 @@ function ResalePack({ id }) {
   )
 }
 
+export function HealthRing({ score }) {
+  const r = 26
+  const c = 2 * Math.PI * r
+  const color = score >= 80 ? '#4ade80' : score >= 50 ? '#fbbf24' : '#fb7185'
+  return (
+    <span title={`Record health ${score}/100`} style={{ position: 'relative', display: 'inline-flex', width: 64, height: 64, flex: 'none' }}>
+      <svg width="64" height="64" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="5" opacity="0.25" stroke="currentColor" />
+        <circle cx="32" cy="32" r={r} fill="none" strokeWidth="5" stroke={color} strokeLinecap="round"
+          strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} transform="rotate(-90 32 32)" />
+      </svg>
+      <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>{score}</span>
+    </span>
+  )
+}
+
 export function ProductDetail() {
   const { id } = useParams()
   const nav = useNavigate()
@@ -152,6 +168,7 @@ export function ProductDetail() {
       <motion.header variants={item} className="head hero">
         <span className="avatar xl">{data.name[0]}</span>
         <div><h1>{data.name}</h1><p className="muted">{[data.brand, data.model, data.category].filter(Boolean).join(' · ')}</p></div>
+        {data.health_detail && <HealthRing score={data.health_detail.score} />}
       </motion.header>
       <div className="two">
         <Glass variants={item}>
@@ -166,6 +183,7 @@ export function ProductDetail() {
           {data.identifiers.map((i) => <div key={i.value} className="kv"><span>{i.type}</span><b>{i.value}</b></div>)}
           {data.acquired && <div className="kv"><span>Acquired</span><b>{data.acquired}</b></div>}
           {data.missing.map((m) => <p key={m} className="hint">△ {m}</p>)}
+          {data.health_detail?.missing.map((m) => <p key={m.key} className="hint">+{m.points} health · {m.label}</p>)}
           {data.manual_url && <a className="classic" href={data.manual_url} target="_blank" rel="noopener noreferrer">Manual →</a>}
           {data.support_url && <a className="classic" href={data.support_url} target="_blank" rel="noopener noreferrer">Support →</a>}
           {!data.manual_url && <a className="classic" href={`https://www.google.com/search?q=${encodeURIComponent(`${data.brand || ''} ${data.model || data.name} manual pdf`.trim())}`} target="_blank" rel="noopener noreferrer">Find the manual online →</a>}

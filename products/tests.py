@@ -5,6 +5,7 @@ from django.test import TestCase
 from accounts.models import User
 
 from .models import Product, ProductIdentifier
+from .services import product_health
 
 
 class ProductTests(TestCase):
@@ -53,6 +54,39 @@ class ProductTests(TestCase):
         product.save()
         response = self.client.get(f"/api/products/{product.pk}/photo/")
         self.assertEqual(response.status_code, 404)
+
+    def test_health_score_full_and_bare(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from purchases.models import Purchase, PurchaseItem
+        from servicing.models import ServiceRecord
+        from warranties.models import Warranty
+
+        bare = Product.objects.create(owner=self.user, name="Bare")
+        self.assertEqual(product_health(bare)["score"], 0)
+
+        from catalog.models import ProductCategory
+
+        full = Product.objects.create(
+            owner=self.user, name="Full", category=ProductCategory.objects.first(),
+            acquisition_date=timezone.localdate() - timedelta(days=30))
+        full.image.save("x.jpg", __import__("django.core.files.base", fromlist=["ContentFile"]).ContentFile(b"x"), save=False)
+        full.save()
+        ProductIdentifier.objects.create(product=full, identifier_type="SERIAL", identifier_value="S1")
+        purchase = Purchase.objects.create(owner=self.user, retailer_name="Shop")
+        PurchaseItem.objects.create(purchase=purchase, product=full, description="Full")
+        Warranty.objects.create(product=full, provider="Maker", end_date=timezone.localdate() + timedelta(days=300))
+        ServiceRecord.objects.create(product=full, service_date=timezone.localdate(), service_type="REPAIR")
+        health = product_health(full)
+        self.assertEqual(health["score"], 100, health)
+        self.assertEqual(health["missing"], [])
+
+        # API detail exposes the breakdown for the ring UI
+        data = self.client.get(f"/api/products/{full.pk}/").json()
+        self.assertEqual(data["health"], 100)
+        self.assertEqual(data["health_detail"]["missing"], [])
 
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")

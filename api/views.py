@@ -57,11 +57,14 @@ def warranty_json(w, today):
 
 
 def product_json(p):
+    from products.services import product_health
+
     w = p.coverage_warranty()
     return {
         "id": p.pk, "name": p.name, "brand": p.brand, "model": p.model,
         "category": p.category.name if p.category_id else None,
         "status": p.current_status,
+        "health": product_health(p)["score"],
         "warranty": warranty_json(w, timezone.localdate()) if w else None,
     }
 
@@ -242,6 +245,7 @@ def product_detail(request, pk):
         "identifiers": [{"type": i.get_identifier_type_display(), "value": i.identifier_value} for i in p.identifiers.all()],
         "warranties": [warranty_json(w, today) for w in p.warranties.all() if not w.cancelled],
         "missing": p.missing_information(),
+        "health_detail": __import__("products.services", fromlist=["product_health"]).product_health(p),
     })
     return JsonResponse(out)
 
