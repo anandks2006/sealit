@@ -163,6 +163,38 @@ class ProductTests(TestCase):
                              content_type="application/json")
         self.assertEqual(r.status_code, 404)
 
+    def test_gallery_upload_set_main_and_delete(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        product = Product.objects.create(owner=self.user, name="GalleryCam")
+        png = SimpleUploadedFile("plate.png", b"\x89PNG\r\n\x1a\n" + b"\0" * 64, content_type="image/png")
+        r = self.client.post(f"/api/products/{product.pk}/photos/", {"photo": png, "caption": "Serial plate"})
+        self.assertEqual(r.status_code, 201, r.content)
+        photoid = r.json()["id"]
+        detail = self.client.get(f"/api/products/{product.pk}/").json()
+        self.assertEqual([p["caption"] for p in detail["photos"]], ["Serial plate"])
+
+        served = self.client.get(f"/api/products/{product.pk}/photos/{photoid}/")
+        self.assertEqual(served.status_code, 200)
+
+        # make it the cover
+        r = self.client.post(f"/api/products/{product.pk}/photos/{photoid}/main/", {}, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        product.refresh_from_db()
+        self.assertTrue(product.image.name.endswith(".png"))
+        self.assertEqual(product.photos.count(), 0)  # promoted out of the gallery, no row left
+
+        # second photo can be deleted; cross-user access is 404
+        png2 = SimpleUploadedFile("back.png", b"\x89PNG\r\n\x1a\n" + b"\1" * 64, content_type="image/png")
+        r = self.client.post(f"/api/products/{product.pk}/photos/", {"photo": png2})
+        pid2 = r.json()["id"]
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(f"/api/products/{product.pk}/photos/{pid2}/").status_code, 404)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.post(f"/api/products/{product.pk}/photos/{pid2}/delete/", {},
+                                          content_type="application/json").status_code, 200)
+        self.assertEqual(product.photos.count(), 0)
+
     def test_identifier_add_and_duplicate_warning(self):
         p1 = Product.objects.create(owner=self.user, name="A")
         p2 = Product.objects.create(owner=self.user, name="B")

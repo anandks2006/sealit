@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { api } from '../api.js'
@@ -108,6 +108,55 @@ function EditDetails({ data, onSaved }) {
       {err && <p className="err" role="alert">{err}</p>}
       <div className="row-actions"><Button type="submit">Save</Button><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button></div>
     </form>
+  )
+}
+
+function PhotoGallery({ data, onChanged }) {
+  const pickRef = useRef(null)
+  const [caption, setCaption] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const upload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setBusy(true); setErr('')
+    try {
+      const fd = new FormData()
+      fd.append('photo', file)
+      fd.append('caption', caption)
+      await api(`products/${data.id}/photos/`, fd)
+      setCaption('')
+      onChanged()
+    } catch (x) { setErr(x.message) }
+    setBusy(false)
+  }
+  const act = async (url) => { try { await api(url, {}); onChanged() } catch (e) { setErr(e.message) } }
+  return (
+    <Glass variants={item} style={{ marginTop: '1rem' }}>
+      <h2>Photos</h2>
+      <div className="thumbs">
+        {data.photo_url && (
+          <figure style={{ margin: 0 }}><img src={data.photo_url} alt="Cover" /><figcaption className="muted small">Cover</figcaption></figure>
+        )}
+        {(data.photos || []).map((ph) => (
+          <figure key={ph.id} style={{ margin: 0 }}>
+            <a href={ph.url} target="_blank" rel="noreferrer"><img src={ph.url} alt={ph.caption || 'Product photo'} /></a>
+            <figcaption className="muted small">{ph.caption}</figcaption>
+            <div>
+              <button className="classic" onClick={() => act(`products/${data.id}/photos/${ph.id}/main/`)}>Make cover</button>{' '}
+              <button className="classic" onClick={() => act(`products/${data.id}/photos/${ph.id}/delete/`)}>Delete</button>
+            </div>
+          </figure>
+        ))}
+      </div>
+      {!data.photo_url && !data.photos?.length && <p className="muted small">No photos yet — add the serial plate and overall shots for claims and resale.</p>}
+      <input ref={pickRef} hidden type="file" accept="image/*" onChange={upload} />
+      <div className="row-actions">
+        <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Caption (optional), e.g. Serial plate" style={{ flex: 1 }} />
+        <Button variant="ghost" loading={busy} onClick={() => pickRef.current.click()}>Add photo</Button>
+      </div>
+      {err && <p className="err">{err}</p>}
+    </Glass>
   )
 }
 
@@ -262,6 +311,7 @@ export function ProductDetail() {
           {data.cost.other_currency_entries > 0 && <p className="muted small">{data.cost.other_currency_entries} repair cost(s) in another currency are not included.</p>}
         </Glass>
       )}
+      <PhotoGallery data={data} onChanged={() => setRev((r) => r + 1)} />
       <Maintenance id={data.id} />
       <ResalePack id={data.id} />
       <LendingCard data={data} onDone={() => setRev((r) => r + 1)} />

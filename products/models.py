@@ -154,6 +154,22 @@ class ProductIdentifier(models.Model):
         return f"{self.get_identifier_type_display()}: {self.identifier_value}"
 
 
+class ProductPhoto(models.Model):
+    """Gallery photos beyond the cover image (Product.image stays the main
+    photo). Used for serial-plate shots, condition evidence and resale."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="photos")
+    image = models.FileField(upload_to=product_image_upload_to, storage=private_storage)
+    caption = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return self.caption or f"Photo {self.pk} of {self.product}"
+
+
 class ProductEvent(models.Model):
     """Generic lifecycle events that do not belong to purchase/warranty/
     service/ownership models (PRD 5.15)."""

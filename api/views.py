@@ -283,9 +283,76 @@ def _http_url(value):
 
 
 @api
+def product_photos(request, pk):
+    """POST one gallery photo (multipart file + optional caption)."""
+    from django.core.exceptions import ValidationError
+
+    from evidence.services import validate_upload
+    from products.models import ProductPhoto
+
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    upload = request.FILES.get("photo") or request.FILES.get("image") or (request.FILES.getlist("files") or [None])[0]
+    if upload is None:
+        return JsonResponse({"error": "Attach a photo file."}, status=400)
+    try:
+        validate_upload(upload)
+    except ValidationError as exc:
+        return JsonResponse({"error": "; ".join(exc.messages)}, status=400)
+    if not (upload.name or "").lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        return JsonResponse({"error": "Gallery photos must be images."}, status=400)
+    photo = ProductPhoto.objects.create(
+        product=product, image=upload, caption=str(request.POST.get("caption", ""))[:200])
+    return JsonResponse({"id": photo.pk, "caption": photo.caption,
+                         "url": f"/api/products/{pk}/photos/{photo.pk}/"}, status=201)
+
+
+@api
+@require_GET
+def product_photo_file(request, pk, photoid):
+    from products.models import ProductPhoto
+
+    photo = ProductPhoto.objects.filter(pk=photoid, product__owner=request.user, product_id=pk).first()
+    if not photo:
+        return JsonResponse({"error": "Not found"}, status=404)
+    try:
+        return FileResponse(photo.image.open("rb"), as_attachment=False)
+    except (FileNotFoundError, OSError):
+        return JsonResponse({"error": "File missing"}, status=404)
+
+
+@api
+@require_POST
+def product_photo_action(request, pk, photoid, action):
+    from django.db import transaction
+
+    from products.models import ProductPhoto
+
+    photo = ProductPhoto.objects.filter(pk=photoid, product__owner=request.user, product_id=pk).first()
+    product = Product.objects.filter(pk=pk, owner=request.user).first()
+    if not photo or not product:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if action == "delete":
+        photo.image.delete(save=False)
+        photo.delete()
+        return JsonResponse({"ok": True})
+    if action == "main":
+        with transaction.atomic():
+            if product.image:
+                # Preserve the old cover as a gallery photo (same file, no copy).
+                ProductPhoto.objects.create(product=product, image=product.image.name, caption="Previous cover photo")
+            product.image = photo.image.name
+            product.save(update_fields=["image", "updated_at"])
+            photo.delete()  # row only; the file now backs the cover
+        return JsonResponse({"ok": True})
+    return JsonResponse({"error": "Unknown action."}, status=400)
+
+
+@api
 def product_detail(request, pk):
     try:
-        p = Product.objects.select_related("category").prefetch_related("warranties", "identifiers").get(pk=pk, owner=request.user)
+        p = Product.objects.select_related("category").prefetch_related("warranties", "identifiers", "photos").get(pk=pk, owner=request.user)
     except Product.DoesNotExist:
         return JsonResponse({"error": "Not found"}, status=404)
     if request.method in ("PATCH", "POST"):  # POST too: the SPA's api() helper only does GET/POST
@@ -315,6 +382,9 @@ def product_detail(request, pk):
         "warranties": [warranty_json(w, today) for w in p.warranties.all() if not w.cancelled],
         "missing": p.missing_information(),
         "health_detail": __import__("products.services", fromlist=["product_health"]).product_health(p),
+        "photo_url": f"/api/products/{p.pk}/photo/" if p.image else None,
+        "photos": [{"id": ph.pk, "caption": ph.caption, "created_at": ph.created_at,
+                    "url": f"/api/products/{p.pk}/photos/{ph.pk}/"} for ph in p.photos.all()],
     })
     return JsonResponse(out)
 
