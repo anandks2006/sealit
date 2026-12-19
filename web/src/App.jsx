@@ -69,6 +69,27 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [user, nav])
+  useEffect(() => {
+    if (!user) return
+    const onPaste = async (e) => {
+      const files = [...(e.clipboardData?.files || [])]
+      if (!files.length) return
+      const t = e.target
+      const inEditable = t && t.closest && t.closest('input,textarea,select,[contenteditable]')
+      if (inEditable && e.clipboardData.getData('text')) return  // normal text paste
+      if (!window.confirm(`Add ${files.length} pasted file(s) as receipt evidence?`)) return
+      e.preventDefault()
+      const fd = new FormData()
+      files.forEach((f) => fd.append('files', f))
+      fd.append('title', 'Pasted screenshot')
+      try {
+        const ev = await api('evidence/', fd)
+        nav(`/evidence/${ev.id}`)
+      } catch (x) { alert(x.message) }
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [user, nav])
   const doInstall = async () => {
     if (!installEvt) return
     installEvt.prompt()
