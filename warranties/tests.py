@@ -70,6 +70,33 @@ class WarrantyStatusTests(TestCase):
         with self.assertRaises(ValidationError):
             claim.full_clean()
 
+    def test_registration_deadline_reminder_and_mark_registered(self):
+        import json
+
+        from notifications.models import Notification
+        from notifications.services import generate_reminders
+
+        self.client.force_login(self.user)
+        warranty = self.make(end_date=self.today + timedelta(days=365))
+        warranty.registration_deadline = self.today + timedelta(days=3)
+        warranty.registration_url = "https://maker.example/register"
+        warranty.save()
+        generate_reminders(self.user)
+        notes = Notification.objects.filter(user=self.user, notification_type=Notification.Type.REGISTRATION)
+        self.assertEqual(notes.count(), 1)
+        generate_reminders(self.user)  # deduped
+        self.assertEqual(Notification.objects.filter(user=self.user, notification_type=Notification.Type.REGISTRATION).count(), 1)
+
+        r = self.client.post(f"/api/warranties/{warranty.pk}/registered/", json.dumps({}), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["registered_at"], str(self.today))
+        # already-registered warranties no longer remind (new deadline would)
+        warranty.refresh_from_db()
+        warranty.registration_deadline = self.today + timedelta(days=1)
+        warranty.save()
+        generate_reminders(self.user)
+        self.assertEqual(Notification.objects.filter(user=self.user, notification_type=Notification.Type.REGISTRATION).count(), 1)
+
     def test_cross_user_warranty_not_listed_via_api(self):
         other = User.objects.create_user(email="bob@example.com", password="x" * 12)
         theirs = Warranty.objects.create(product=Product.objects.create(owner=other, name="X"), provider="P")

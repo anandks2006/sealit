@@ -41,6 +41,11 @@ class Warranty(models.Model):
     terms = models.TextField(blank=True)
     exclusions = models.TextField(blank=True)
     claim_contact = models.CharField(max_length=255, blank=True)
+    # Many warranties only reach full coverage if registered with the
+    # provider within N days of purchase — track that deadline explicitly.
+    registration_deadline = models.DateField(null=True, blank=True)
+    registration_url = models.URLField(max_length=500, blank=True)
+    registered_at = models.DateField(null=True, blank=True)
     cancelled = models.BooleanField(default=False)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

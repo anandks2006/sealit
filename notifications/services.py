@@ -125,6 +125,23 @@ def generate_reminders(user=None):
                 created += int(was_created)
         from datetime import timedelta
 
+        # Warranty registration deadlines (unregistered + deadline within a week).
+        for warranty in warranties:
+            if warranty.registered_at or not warranty.registration_deadline:
+                continue
+            if warranty.registration_deadline > today + timedelta(days=7):
+                continue
+            days = (warranty.registration_deadline - today).days
+            _n, was_created = notify(
+                current_user, Notification.Type.REGISTRATION,
+                f"Register your warranty: {warranty.product.name}",
+                f"{warranty.provider or 'Your provider'} requires registration by {warranty.registration_deadline} "
+                f"({days} day(s) left) or coverage may be reduced."
+                + (f" Register: {warranty.registration_url}" if warranty.registration_url else ""),
+                related=warranty,
+                dedup_key=f"registration:{warranty.pk}:{warranty.registration_deadline}",
+            )
+            created += int(was_created)
         from purchases.models import Purchase
 
         closing = Purchase.objects.filter(owner=current_user, return_by__gte=today,

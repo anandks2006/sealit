@@ -31,6 +31,7 @@ urlpatterns = [
     path("purchases/", views.purchases),
     path("purchases/<int:pk>/", views.purchase_detail),
     path("warranties/", views.warranties),
+    path("warranties/<int:pk>/registered/", views.warranty_mark_registered),
     path("claims/", views.claims),
     path("claims/<int:pk>/", views.claim_detail),
     path("claims/<int:pk>/update/", views.claim_update),

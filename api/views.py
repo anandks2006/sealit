@@ -53,6 +53,8 @@ def warranty_json(w, today):
         "provider": w.provider or w.get_coverage_type_display(),
         "status": w.computed_status(today), "status_label": w.effective_status_label,
         "end_date": w.end_date, "days": w.remaining_days(today),
+        "registration_deadline": w.registration_deadline, "registration_url": w.registration_url,
+        "registered_at": w.registered_at,
         "meter": m,
     }
 
@@ -307,7 +309,9 @@ def warranties(request):
                      coverage_type=coverage if coverage in CoverageType.values else CoverageType.MANUFACTURER,
                      reference_number=str(d.get("reference_number", ""))[:120],
                      start_date=_parse_date(d.get("start_date")), end_date=_parse_date(d.get("end_date")),
-                     claim_contact=str(d.get("claim_contact", ""))[:255])
+                     claim_contact=str(d.get("claim_contact", ""))[:255],
+                     registration_deadline=_parse_date(d.get("registration_deadline")),
+                     registration_url=_http_url(d.get("registration_url")))
         try:
             w.full_clean()
         except ValidationError as exc:
@@ -316,6 +320,22 @@ def warranties(request):
         return JsonResponse(warranty_json(w, today), status=201)
     ws = Warranty.objects.filter(product__owner=request.user).select_related("product").prefetch_related("claims")
     return JsonResponse({"results": [warranty_json(w, today) for w in ws]})
+
+
+@api
+@require_POST
+def warranty_mark_registered(request, pk):
+    from audit.services import log_action
+    from warranties.models import Warranty
+
+    w = Warranty.objects.filter(pk=pk, product__owner=request.user).first()
+    if not w:
+        return JsonResponse({"error": "Not found"}, status=404)
+    if not w.registered_at:
+        w.registered_at = _parse_date(body(request).get("registered_at")) or timezone.localdate()
+        w.save(update_fields=["registered_at", "updated_at"])
+        log_action(request.user, "warranty.registered", w)
+    return JsonResponse(warranty_json(w, timezone.localdate()))
 
 
 def _claim_row(c, today):
